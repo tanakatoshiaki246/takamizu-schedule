@@ -58,7 +58,7 @@
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
-      【管理者編集モード中】各マスのタップで配置・重機・メモを編集、現場名の横の「名前変更」で現場名を変更できます（同日の重複配置は自動ブロックされます）。
+      【管理者編集モード中】各マスのタップで配置・重機・メモを編集、現場名の横の「名前変更」「削除」で現場を管理できます。
     </div>
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
@@ -348,15 +348,18 @@
       appData.sites.forEach(site => {
         const isHolidayRow = site === '休み';
         const rowBg = isHolidayRow ? 'bg-rose-50/70' : 'bg-white';
-        const renameBtn = (isEditMode && CAN_EDIT_AUTH)
-          ? `<button type="button" onclick="openSiteModal('${escapeAttr(site)}')" class="ml-1.5 text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold shrink-0">名前変更</button>`
+        const siteActions = (isEditMode && CAN_EDIT_AUTH)
+          ? `<div class="flex items-center gap-1 shrink-0">
+               <button type="button" onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold">名前変更</button>
+               ${!isHolidayRow ? `<button type="button" onclick="deleteSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold">削除</button>` : ''}
+             </div>`
           : '';
 
         tbody += `<tr class="${rowBg} hover:bg-slate-50">
           <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800'}">
             <div class="flex items-center justify-between gap-1">
               <span class="break-words">${site}</span>
-              ${renameBtn}
+              ${siteActions}
             </div>
           </td>`;
 
@@ -459,7 +462,6 @@
       container.innerHTML = html;
     }
 
-    // 同日の他現場にすでに割り当てられている作業員・重機を取得
     function getOtherSiteAssignments(dateStr, currentSite) {
       const workerMap = {};
       const machineMap = {};
@@ -616,6 +618,18 @@
       } finally {
         btn.disabled = false;
         btn.textContent = '保存する';
+      }
+    }
+
+    async function deleteSite(siteName) {
+      if (!CAN_EDIT_AUTH || !siteName || siteName === '休み') return;
+      const ok = confirm(`現場「${siteName}」を一覧から削除しますか？\n（※過去の予定データの実績は残ります）`);
+      if (!ok) return;
+
+      try {
+        await postAction({ action: 'deleteSite', siteName });
+      } catch (err) {
+        alert('削除エラー: ' + err.message);
       }
     }
   </script>
