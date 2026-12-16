@@ -163,3 +163,386 @@
 
     function formatDateISO(d) {
       const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getWeekDates() {
+      const dates = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(currentMonday);
+        d.setDate(currentMonday.getDate() + i);
+        dates.push(d);
+      }
+      return dates;
+    }
+
+    function applyServerData(res) {
+      if (res.error) throw new Error(res.error);
+      appData = res;
+      CAN_EDIT_AUTH = Boolean(res.isAdminAuth);
+      renderAdminControls();
+      document.getElementById('updatedBadge').textContent = `最終更新: ${res.updatedAt}`;
+      renderAll();
+    }
+
+    function renderAdminControls() {
+      const actions = document.getElementById('headerActions');
+      const existingAdmin = document.getElementById('adminControlsGroup');
+      if (existingAdmin) existingAdmin.remove();
+      const roleBadge = document.getElementById('roleBadge');
+
+      if (CAN_EDIT_AUTH) {
+        roleBadge.classList.add('hidden');
+        const group = document.createElement('div');
+        group.id = 'adminControlsGroup';
+        group.className = 'flex items-center gap-2';
+        group.innerHTML = `
+          <button onclick="openSiteModal('')" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1.5 rounded">
+            ＋ 現場追加
+          </button>
+          <label class="flex items-center gap-1.5 bg-slate-800 border border-amber-500/60 px-2.5 py-1 rounded cursor-pointer select-none">
+            <input type="checkbox" id="editModeToggle" ${isEditMode ? 'checked' : ''} onchange="toggleEditMode()" class="accent-amber-500 w-4 h-4">
+            <span class="text-xs font-bold text-amber-400">管理者編集</span>
+          </label>
+        `;
+        actions.appendChild(group);
+      } else {
+        isEditMode = false;
+        document.getElementById('editBanner').classList.add('hidden');
+        roleBadge.classList.remove('hidden');
+      }
+    }
+
+    async function loadData() {
+      document.getElementById('updatedBadge').textContent = '更新中...';
+      try {
+        const endpoint = adminParam
+          ? `${GAS_API_URL}?admin=${encodeURIComponent(adminParam)}&_=${Date.now()}`
+          : `${GAS_API_URL}?_=${Date.now()}`;
+        const response = await fetch(endpoint, { method: 'GET' });
+        const res = await response.json();
+        applyServerData(res);
+      } catch (err) {
+        document.getElementById('updatedBadge').textContent = '読込エラー';
+        alert('データの読み込みに失敗しました: ' + err.message);
+      }
+    }
+
+    async function postAction(payloadObj) {
+      const response = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
+      });
+      const res = await response.json();
+      applyServerData(res);
+    }
+
+    function changeWeek(days) {
+      currentMonday.setDate(currentMonday.getDate() + days);
+      renderAll();
+    }
+
+    function goThisWeek() {
+      currentMonday = getMonday(new Date());
+      renderAll();
+    }
+
+    function toggleEditMode() {
+      if (!CAN_EDIT_AUTH) return;
+      const toggle = document.getElementById('editModeToggle');
+      isEditMode = toggle ? toggle.checked : false;
+      document.getElementById('editBanner').classList.toggle('hidden', !isEditMode);
+      renderAll();
+    }
+
+    function setView(mode) {
+      currentView = mode;
+      document.getElementById('tableView').classList.toggle('hidden', mode !== 'table');
+      document.getElementById('cardView').classList.toggle('hidden', mode !== 'card');
+      document.getElementById('btnViewTable').className = mode === 'table'
+        ? 'px-3 py-1 rounded font-bold bg-amber-500 text-slate-950'
+        : 'px-3 py-1 rounded font-bold text-slate-300';
+      document.getElementById('btnViewCard').className = mode === 'card'
+        ? 'px-3 py-1 rounded font-bold bg-amber-500 text-slate-950'
+        : 'px-3 py-1 rounded font-bold text-slate-300';
+      renderAll();
+    }
+
+    function selectWorkerFilter(w) {
+      selectedWorker = w;
+      renderAll();
+    }
+
+    function renderAll() {
+      const weekDates = getWeekDates();
+      const start = weekDates[0];
+      const end = weekDates[6];
+      document.getElementById('weekRangeLabel').textContent =
+        `${start.getMonth() + 1}/${start.getDate()}(月) 〜 ${end.getMonth() + 1}/${end.getDate()}(日)`;
+
+      renderWorkerFilter();
+      renderTable(weekDates);
+      renderCards(weekDates);
+    }
+
+    function renderWorkerFilter() {
+      const bar = document.getElementById('workerFilterBar');
+      let html = `<span class="text-xs font-bold text-slate-500 shrink-0 mr-1">絞り込み:</span>`;
+      const allActive = selectedWorker === 'ALL';
+      html += `<button onclick="selectWorkerFilter('ALL')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${allActive ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700 border-slate-300'}">全員表示</button>`;
+
+      appData.workers.forEach(w => {
+        const active = selectedWorker === w;
+        html += `<button onclick="selectWorkerFilter('${w}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">${w}</button>`;
+      });
+      bar.innerHTML = html;
+    }
+
+    function findSchedule(dateStr, site) {
+      return appData.schedules.find(s => s.date === dateStr && s.site === site) || { workers: [], machine: '', note: '' };
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function renderTable(weekDates) {
+      const todayISO = formatDateISO(new Date());
+      let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-48 sticky left-0 z-10">工事名・現場</th>`;
+      weekDates.forEach(d => {
+        const iso = formatDateISO(d);
+        const dow = d.getDay();
+        const isToday = iso === todayISO;
+        let bg = 'bg-slate-800 text-white';
+        if (dow === 6) bg = 'bg-blue-900 text-blue-100';
+        if (dow === 0) bg = 'bg-red-900 text-red-100';
+        if (isToday) bg = 'bg-amber-500 text-slate-950';
+        thead += `<th class="${bg} p-2 border border-slate-600 text-center min-w-[105px]">
+          <div class="text-xs">${d.getMonth() + 1}/${d.getDate()} (${DAY_NAMES[dow]})</div>
+          ${isToday ? '<div class="text-[10px] font-extrabold">TODAY</div>' : ''}
+        </th>`;
+      });
+      thead += `</tr>`;
+      document.getElementById('scheduleThead').innerHTML = thead;
+
+      let tbody = '';
+      appData.sites.forEach(site => {
+        const isHolidayRow = site === '休み';
+        const rowBg = isHolidayRow ? 'bg-rose-50/70' : 'bg-white';
+        const renameBtn = (isEditMode && CAN_EDIT_AUTH)
+          ? `<button type="button" onclick="openSiteModal('${escapeAttr(site)}')" class="ml-1.5 text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold shrink-0">名前変更</button>`
+          : '';
+
+        tbody += `<tr class="${rowBg} hover:bg-slate-50">
+          <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800'}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="break-words">${site}</span>
+              ${renameBtn}
+            </div>
+          </td>`;
+
+        weekDates.forEach(d => {
+          const iso = formatDateISO(d);
+          const item = findSchedule(iso, site);
+          const hasWorker = selectedWorker === 'ALL' || item.workers.includes(selectedWorker);
+          const dimClass = (!hasWorker && selectedWorker !== 'ALL') ? 'opacity-25' : '';
+          const editClass = (isEditMode && CAN_EDIT_AUTH) ? 'cursor-pointer hover:bg-amber-50 ring-inset hover:ring-2 hover:ring-amber-400' : '';
+          const clickAttr = (isEditMode && CAN_EDIT_AUTH) ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
+
+          let cellHtml = '';
+          if (item.workers.length > 0) {
+            cellHtml += `<div class="flex flex-wrap gap-1 mb-1">`;
+            item.workers.forEach(w => {
+              const highlight = (selectedWorker === w) ? 'bg-amber-400 text-slate-950 font-extrabold ring-1 ring-amber-600' : (isHolidayRow ? 'bg-rose-200 text-rose-900' : 'bg-slate-200 text-slate-800');
+              cellHtml += `<span class="${highlight} px-1.5 py-0.5 rounded text-xs font-medium">${w}</span>`;
+            });
+            cellHtml += `</div>`;
+          }
+          if (item.machine) {
+            cellHtml += `<div class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded mb-0.5">🚜 ${item.machine}</div>`;
+          }
+          if (item.note) {
+            cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5">${item.note}</div>`;
+          }
+
+          tbody += `<td ${clickAttr} class="p-2 border border-slate-300 align-top ${dimClass} ${editClass}">${cellHtml}</td>`;
+        });
+        tbody += `</tr>`;
+      });
+
+      tbody += `<tr class="bg-slate-100"><td class="p-2 text-xs font-bold text-slate-500 border border-slate-300 sticky left-0 bg-slate-100">未配置</td>`;
+      weekDates.forEach(d => {
+        const iso = formatDateISO(d);
+        const assigned = new Set();
+        appData.schedules.filter(s => s.date === iso).forEach(s => s.workers.forEach(w => assigned.add(w)));
+        const unassigned = appData.workers.filter(w => !assigned.has(w));
+        tbody += `<td class="p-1.5 border border-slate-300 align-top text-[11px] text-slate-500">${unassigned.join('・')}</td>`;
+      });
+      tbody += `</tr>`;
+
+      document.getElementById('scheduleTbody').innerHTML = tbody;
+    }
+
+    function renderCards(weekDates) {
+      const container = document.getElementById('cardView');
+      const todayISO = formatDateISO(new Date());
+      let html = '';
+
+      weekDates.forEach(d => {
+        const iso = formatDateISO(d);
+        const dow = d.getDay();
+        const isToday = iso === todayISO;
+        let headerColor = 'bg-slate-800 text-white';
+        if (dow === 6) headerColor = 'bg-blue-800 text-white';
+        if (dow === 0) headerColor = 'bg-red-800 text-white';
+        if (isToday) headerColor = 'bg-amber-500 text-slate-950';
+
+        html += `<div class="bg-white rounded-lg shadow border border-slate-300 overflow-hidden">
+          <div class="${headerColor} px-3 py-2 font-bold text-sm flex justify-between items-center">
+            <span>${d.getMonth() + 1}月${d.getDate()}日 (${DAY_NAMES[dow]}) ${isToday ? '【今日】' : ''}</span>
+          </div>
+          <div class="divide-y divide-slate-200">`;
+
+        let visibleCount = 0;
+        appData.sites.forEach(site => {
+          const item = findSchedule(iso, site);
+          const hasData = item.workers.length > 0 || item.machine || item.note;
+          if (!isEditMode && !hasData) return;
+          if (selectedWorker !== 'ALL' && !item.workers.includes(selectedWorker) && !isEditMode) return;
+
+          visibleCount++;
+          const clickAttr = (isEditMode && CAN_EDIT_AUTH) ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
+          const editStyle = (isEditMode && CAN_EDIT_AUTH) ? 'cursor-pointer hover:bg-amber-50' : '';
+
+          html += `<div ${clickAttr} class="p-3 ${editStyle}">
+            <div class="flex justify-between items-center mb-1">
+              <span class="font-bold text-sm ${site === '休み' ? 'text-rose-700' : 'text-slate-900'}">${site}</span>
+              ${(isEditMode && CAN_EDIT_AUTH) ? '<span class="text-[11px] text-amber-600 font-bold">タップで編集 ＞</span>' : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5 mb-1">
+              ${item.workers.map(w => `<span class="px-2 py-0.5 rounded text-xs font-bold ${selectedWorker === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-800'}">${w}</span>`).join('')}
+            </div>
+            ${item.machine ? `<div class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded mt-1">🚜 ${item.machine}</div>` : ''}
+            ${item.note ? `<div class="text-xs text-slate-600 mt-1">📝 ${item.note}</div>` : ''}
+          </div>`;
+        });
+
+        if (visibleCount === 0) {
+          html += `<div class="p-3 text-xs text-slate-400">該当する予定はありません</div>`;
+        }
+        html += `</div></div>`;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function openModal(dateStr, site) {
+      if (!CAN_EDIT_AUTH) return;
+      const item = findSchedule(dateStr, site);
+      editingTarget = { date: dateStr, site: site, workers: [...item.workers] };
+
+      document.getElementById('modalDateText').textContent = dateStr;
+      document.getElementById('modalSiteText').textContent = site;
+
+      const select = document.getElementById('modalMachineSelect');
+      select.innerHTML = `<option value="">（なし）</option>` +
+        appData.machines.map(m => `<option value="${m}" ${item.machine === m ? 'selected' : ''}>${m}</option>`).join('');
+
+      document.getElementById('modalNoteInput').value = item.note || '';
+      renderModalWorkerChips();
+      document.getElementById('editModal').classList.remove('hidden');
+    }
+
+    function renderModalWorkerChips() {
+      const box = document.getElementById('modalWorkerChips');
+      box.innerHTML = appData.workers.map(w => {
+        const active = editingTarget.workers.includes(w);
+        return `<button type="button" onclick="toggleModalWorker('${w}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-slate-100 text-slate-700 border-slate-300'}">${w}</button>`;
+      }).join('');
+    }
+
+    function toggleModalWorker(w) {
+      const idx = editingTarget.workers.indexOf(w);
+      if (idx >= 0) editingTarget.workers.splice(idx, 1);
+      else editingTarget.workers.push(w);
+      renderModalWorkerChips();
+    }
+
+    function clearCell() {
+      editingTarget.workers = [];
+      document.getElementById('modalMachineSelect').value = '';
+      document.getElementById('modalNoteInput').value = '';
+      saveModal();
+    }
+
+    function closeModal() {
+      document.getElementById('editModal').classList.add('hidden');
+    }
+
+    async function saveModal() {
+      if (!CAN_EDIT_AUTH) return;
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.textContent = '保存中...';
+
+      const payload = {
+        date: editingTarget.date,
+        site: editingTarget.site,
+        workers: editingTarget.workers,
+        machine: document.getElementById('modalMachineSelect').value,
+        note: document.getElementById('modalNoteInput').value.trim()
+      };
+
+      try {
+        await postAction({ action: 'saveSchedule', payload });
+        closeModal();
+      } catch (err) {
+        alert('保存エラー: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '保存する';
+      }
+    }
+
+    function openSiteModal(oldName) {
+      if (!CAN_EDIT_AUTH) return;
+      editingOldSiteName = oldName || '';
+      document.getElementById('siteModalTitle').textContent = editingOldSiteName ? '現場名の変更' : '新しい現場を追加';
+      document.getElementById('siteNameInput').value = editingOldSiteName;
+      document.getElementById('siteRenameHint').classList.toggle('hidden', !editingOldSiteName);
+      document.getElementById('siteModal').classList.remove('hidden');
+      document.getElementById('siteNameInput').focus();
+    }
+
+    function closeSiteModal() {
+      document.getElementById('siteModal').classList.add('hidden');
+    }
+
+    async function saveSiteModal() {
+      if (!CAN_EDIT_AUTH) return;
+      const newName = document.getElementById('siteNameInput').value.trim();
+      if (!newName) {
+        alert('現場名を入力してください。');
+        return;
+      }
+
+      const btn = document.getElementById('saveSiteBtn');
+      btn.disabled = true;
+      btn.textContent = '保存中...';
+
+      try {
+        await postAction({ action: 'updateSite', oldName: editingOldSiteName, newName });
+        closeSiteModal();
+      } catch (err) {
+        alert('保存エラー: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '保存する';
+      }
+    }
+  </script>
+</body>
+</html>
