@@ -58,7 +58,7 @@
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
-      【管理者編集モード中】各マスのタップで配置・重機・メモを編集、現場名の横の「名前変更」で現場名を変更できます。
+      【管理者編集モード中】各マスのタップで配置・重機・メモを編集、現場名の横の「名前変更」で現場名を変更できます（同日の重複配置は自動ブロックされます）。
     </div>
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
@@ -84,15 +84,19 @@
 
       <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">作業員を選択（複数タップ可）</label>
+          <div class="flex justify-between items-center mb-1.5">
+            <label class="text-xs font-bold text-slate-600">作業員を選択（複数タップ可）</label>
+            <span class="text-[11px] text-slate-400">※他現場へ配置済みの人は選択不可</span>
+          </div>
           <div id="modalWorkerChips" class="flex flex-wrap gap-1.5"></div>
         </div>
 
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">使用重機・車両</label>
-          <select id="modalMachineSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="">（なし）</option>
-          </select>
+          <div class="flex justify-between items-center mb-1.5">
+            <label class="text-xs font-bold text-slate-600">使用重機・車両（複数タップ可）</label>
+            <span class="text-[11px] text-slate-400">※他現場で使用中の車両は選択不可</span>
+          </div>
+          <div id="modalMachineChips" class="flex flex-wrap gap-1.5"></div>
         </div>
 
         <div>
@@ -144,7 +148,7 @@
     let selectedWorker = 'ALL';
     let isEditMode = false;
     let currentView = window.innerWidth < 640 ? 'card' : 'table';
-    let editingTarget = { date: '', site: '', workers: [] };
+    let editingTarget = { date: '', site: '', workers: [], machines: [] };
     let editingOldSiteName = '';
 
     const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
@@ -301,8 +305,20 @@
       bar.innerHTML = html;
     }
 
+    function normalizeMachines(item) {
+      if (Array.isArray(item.machines)) return item.machines;
+      if (item.machine) return String(item.machine).split(/[,、]+/).map(s => s.trim()).filter(Boolean);
+      return [];
+    }
+
     function findSchedule(dateStr, site) {
-      return appData.schedules.find(s => s.date === dateStr && s.site === site) || { workers: [], machine: '', note: '' };
+      const found = appData.schedules.find(s => s.date === dateStr && s.site === site);
+      if (!found) return { workers: [], machines: [], note: '' };
+      return {
+        workers: found.workers || [],
+        machines: normalizeMachines(found),
+        note: found.note || ''
+      };
     }
 
     function escapeAttr(str) {
@@ -361,8 +377,12 @@
             });
             cellHtml += `</div>`;
           }
-          if (item.machine) {
-            cellHtml += `<div class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded mb-0.5">🚜 ${item.machine}</div>`;
+          if (item.machines.length > 0) {
+            cellHtml += `<div class="flex flex-wrap gap-1 mb-0.5">`;
+            item.machines.forEach(m => {
+              cellHtml += `<span class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded">🚜 ${m}</span>`;
+            });
+            cellHtml += `</div>`;
           }
           if (item.note) {
             cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5">${item.note}</div>`;
@@ -409,7 +429,7 @@
         let visibleCount = 0;
         appData.sites.forEach(site => {
           const item = findSchedule(iso, site);
-          const hasData = item.workers.length > 0 || item.machine || item.note;
+          const hasData = item.workers.length > 0 || item.machines.length > 0 || item.note;
           if (!isEditMode && !hasData) return;
           if (selectedWorker !== 'ALL' && !item.workers.includes(selectedWorker) && !isEditMode) return;
 
@@ -425,7 +445,7 @@
             <div class="flex flex-wrap gap-1.5 mb-1">
               ${item.workers.map(w => `<span class="px-2 py-0.5 rounded text-xs font-bold ${selectedWorker === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-800'}">${w}</span>`).join('')}
             </div>
-            ${item.machine ? `<div class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded mt-1">🚜 ${item.machine}</div>` : ''}
+            ${item.machines.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1">${item.machines.map(m => `<span class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded">🚜 ${m}</span>`).join('')}</div>` : ''}
             ${item.note ? `<div class="text-xs text-slate-600 mt-1">📝 ${item.note}</div>` : ''}
           </div>`;
         });
@@ -439,28 +459,76 @@
       container.innerHTML = html;
     }
 
+    // 同日の他現場にすでに割り当てられている作業員・重機を取得
+    function getOtherSiteAssignments(dateStr, currentSite) {
+      const workerMap = {};
+      const machineMap = {};
+      appData.schedules.forEach(s => {
+        if (s.date === dateStr && s.site !== currentSite) {
+          (s.workers || []).forEach(w => {
+            workerMap[w] = s.site;
+          });
+          normalizeMachines(s).forEach(m => {
+            machineMap[m] = s.site;
+          });
+        }
+      });
+      return { workerMap, machineMap };
+    }
+
     function openModal(dateStr, site) {
       if (!CAN_EDIT_AUTH) return;
       const item = findSchedule(dateStr, site);
-      editingTarget = { date: dateStr, site: site, workers: [...item.workers] };
+      editingTarget = {
+        date: dateStr,
+        site: site,
+        workers: [...item.workers],
+        machines: [...item.machines]
+      };
 
       document.getElementById('modalDateText').textContent = dateStr;
       document.getElementById('modalSiteText').textContent = site;
-
-      const select = document.getElementById('modalMachineSelect');
-      select.innerHTML = `<option value="">（なし）</option>` +
-        appData.machines.map(m => `<option value="${m}" ${item.machine === m ? 'selected' : ''}>${m}</option>`).join('');
-
       document.getElementById('modalNoteInput').value = item.note || '';
+
       renderModalWorkerChips();
+      renderModalMachineChips();
       document.getElementById('editModal').classList.remove('hidden');
     }
 
     function renderModalWorkerChips() {
       const box = document.getElementById('modalWorkerChips');
+      const { workerMap } = getOtherSiteAssignments(editingTarget.date, editingTarget.site);
+
       box.innerHTML = appData.workers.map(w => {
         const active = editingTarget.workers.includes(w);
-        return `<button type="button" onclick="toggleModalWorker('${w}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-slate-100 text-slate-700 border-slate-300'}">${w}</button>`;
+        const busySite = workerMap[w];
+
+        if (busySite && !active) {
+          return `<button type="button" disabled title="${busySite}に配置済み" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">${w}<span class="text-[10px] ml-1 no-underline inline-block">(${busySite})</span></button>`;
+        }
+
+        return `<button type="button" onclick="toggleModalWorker('${escapeAttr(w)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'}">${w}</button>`;
+      }).join('');
+    }
+
+    function renderModalMachineChips() {
+      const box = document.getElementById('modalMachineChips');
+      const { machineMap } = getOtherSiteAssignments(editingTarget.date, editingTarget.site);
+
+      if (!appData.machines || appData.machines.length === 0) {
+        box.innerHTML = `<span class="text-xs text-slate-400">マスタに重機・車両が登録されていません</span>`;
+        return;
+      }
+
+      box.innerHTML = appData.machines.map(m => {
+        const active = editingTarget.machines.includes(m);
+        const busySite = machineMap[m];
+
+        if (busySite && !active) {
+          return `<button type="button" disabled title="${busySite}で使用中" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">🚜 ${m}<span class="text-[10px] ml-1 no-underline inline-block">(${busySite})</span></button>`;
+        }
+
+        return `<button type="button" onclick="toggleModalMachine('${escapeAttr(m)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-sky-600 text-white border-sky-700' : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'}">🚜 ${m}</button>`;
       }).join('');
     }
 
@@ -471,9 +539,16 @@
       renderModalWorkerChips();
     }
 
+    function toggleModalMachine(m) {
+      const idx = editingTarget.machines.indexOf(m);
+      if (idx >= 0) editingTarget.machines.splice(idx, 1);
+      else editingTarget.machines.push(m);
+      renderModalMachineChips();
+    }
+
     function clearCell() {
       editingTarget.workers = [];
-      document.getElementById('modalMachineSelect').value = '';
+      editingTarget.machines = [];
       document.getElementById('modalNoteInput').value = '';
       saveModal();
     }
@@ -492,7 +567,7 @@
         date: editingTarget.date,
         site: editingTarget.site,
         workers: editingTarget.workers,
-        machine: document.getElementById('modalMachineSelect').value,
+        machines: editingTarget.machines,
         note: document.getElementById('modalNoteInput').value.trim()
       };
 
