@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>クラウド工事予定表</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 pb-20">
+
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow">
+    <div class="max-w-7xl mx-auto px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="bg-amber-500 text-slate-950 font-bold text-xs px-2 py-0.5 rounded">工程管理</span>
+        <h1 class="font-bold text-base sm:text-lg">週間工事予定表</h1>
+        <span id="updatedBadge" class="text-[11px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded">読込中...</span>
+      </div>
+
+      <div class="flex items-center gap-2" id="headerActions">
+        <button onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded flex items-center gap-1">
+          ↻ 最新化
+        </button>
+        <span id="roleBadge" class="text-[11px] bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1 rounded">
+          閲覧専用モード
+        </span>
+      </div>
+    </div>
+
+    <div class="bg-slate-800 border-t border-slate-700 px-3 py-2">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button onclick="changeWeek(-7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">◀ 前週</button>
+          <button onclick="goThisWeek()" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs">今週</button>
+          <span id="weekRangeLabel" class="font-bold text-sm px-2 text-amber-300">----/--/-- 〜 --/--</span>
+          <button onclick="changeWeek(7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">次週 ▶</button>
+        </div>
+
+        <div class="flex bg-slate-900 p-0.5 rounded text-xs">
+          <button id="btnViewTable" onclick="setView('table')" class="px-3 py-1 rounded font-bold bg-amber-500 text-slate-950">週間表</button>
+          <button id="btnViewCard" onclick="setView('card')" class="px-3 py-1 rounded font-bold text-slate-300">日別カード</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 py-2">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" id="workerFilterBar">
+        <span class="text-xs font-bold text-slate-500 shrink-0 mr-1">作業員:</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
+    <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
+      【管理者編集モード中】各マスのタップで配置・重機・メモを編集、現場名の横の「名前変更」で現場名を変更できます。
+    </div>
+
+    <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
+      <table class="w-full border-collapse text-xs sm:text-sm min-w-[780px]">
+        <thead id="scheduleThead"></thead>
+        <tbody id="scheduleTbody"></tbody>
+      </table>
+    </div>
+
+    <div id="cardView" class="hidden space-y-3"></div>
+  </main>
+
+  <!-- 予定編集モーダル -->
+  <div id="editModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <div>
+          <div id="modalDateText" class="text-xs text-amber-400 font-bold"></div>
+          <div id="modalSiteText" class="text-base font-bold"></div>
+        </div>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+      </div>
+
+      <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">作業員を選択（複数タップ可）</label>
+          <div id="modalWorkerChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">使用重機・車両</label>
+          <select id="modalMachineSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="">（なし）</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">メモ・連絡事項</label>
+          <input type="text" id="modalNoteInput" placeholder="例：朝礼8:00、生コン打設、潮位注意" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div class="bg-slate-50 px-4 py-3 border-t flex justify-between gap-2">
+        <button onclick="clearCell()" class="text-xs text-red-600 font-bold px-3 py-2 rounded hover:bg-red-50">この枠を空にする</button>
+        <div class="flex gap-2">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+          <button id="saveBtn" onclick="saveModal()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">保存する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 現場追加・名前変更モーダル -->
+  <div id="siteModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <div id="siteModalTitle" class="text-sm font-bold">現場名の編集</div>
+        <button onclick="closeSiteModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">工事名・現場名</label>
+          <input type="text" id="siteNameInput" placeholder="例：大井手川 河川維持" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <p id="siteRenameHint" class="text-[11px] text-slate-500 hidden">※過去の予定データに登録されている同じ現場名も一括で書き換わります。</p>
+      </div>
+      <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
+        <button onclick="closeSiteModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+        <button id="saveSiteBtn" onclick="saveSiteModal()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const adminParam = urlParams.get('admin') || '';
+
+    let CAN_EDIT_AUTH = false;
+    let appData = { sites: [], workers: [], machines: [], schedules: [], updatedAt: '' };
+    let currentMonday = getMonday(new Date());
+    let selectedWorker = 'ALL';
+    let isEditMode = false;
+    let currentView = window.innerWidth < 640 ? 'card' : 'table';
+    let editingTarget = { date: '', site: '', workers: [] };
+    let editingOldSiteName = '';
+
+    const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+
+    window.onload = () => {
+      setView(currentView);
+      loadData();
+    };
+
+    function getMonday(d) {
+      const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const day = date.getDay();
+      const diff = date.getDate() - day + (day === 0 ? -6 : 1);
+      return new Date(date.setDate(diff));
+    }
+
+    function formatDateISO(d) {
+      const y = d.getFullYear();
