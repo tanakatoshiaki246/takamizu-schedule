@@ -58,7 +58,7 @@
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
-      【管理者編集モード中】現場・作業員・重機/車両の追加や、「↑」「↓」での並び替えが可能です（「休み」は一番下固定）。
+      【管理者編集モード中】現場・作業員・重機/車両の追加・削除や、「↑」「↓」での並び替えが可能です（「休み」は一番下固定）。
     </div>
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
@@ -84,17 +84,17 @@
 
       <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
         <div>
-          <div class="flex justify-between items-center mb-1.5">
+          <div class="flex justify-between items-center mb-1.5 gap-2">
             <label class="text-xs font-bold text-slate-600">作業員を選択（複数タップ可）</label>
-            <span class="text-[11px] text-slate-400">※他現場へ配置済みの人は選択不可</span>
+            <button type="button" onclick="openDeleteMasterModal('worker')" class="text-[11px] text-red-600 hover:underline font-bold">マスタから削除</button>
           </div>
           <div id="modalWorkerChips" class="flex flex-wrap gap-1.5"></div>
         </div>
 
         <div>
-          <div class="flex justify-between items-center mb-1.5">
+          <div class="flex justify-between items-center mb-1.5 gap-2">
             <label class="text-xs font-bold text-slate-600">使用重機・車両（複数タップ可）</label>
-            <span class="text-[11px] text-slate-400">※他現場で使用中の車両は選択不可</span>
+            <button type="button" onclick="openDeleteMasterModal('machine')" class="text-[11px] text-red-600 hover:underline font-bold">マスタから削除</button>
           </div>
           <div id="modalMachineChips" class="flex flex-wrap gap-1.5"></div>
         </div>
@@ -158,6 +158,23 @@
     </div>
   </div>
 
+  <!-- 作業員・重機/車両削除モーダル -->
+  <div id="deleteMasterModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <div id="deleteMasterTitle" class="text-sm font-bold">マスタから削除</div>
+        <button onclick="closeDeleteMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+      </div>
+      <div class="p-4 space-y-3 max-h-[65vh] overflow-y-auto">
+        <p class="text-[11px] text-slate-500">削除する項目をタップしてください（※過去の予定データの実績は残ります）。</p>
+        <div id="deleteMasterList" class="space-y-1.5"></div>
+      </div>
+      <div class="bg-slate-50 px-4 py-3 border-t flex justify-end">
+        <button onclick="closeDeleteMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
 
@@ -174,6 +191,7 @@
     let editingTarget = { date: '', site: '', workers: [], machines: [] };
     let editingOldSiteName = '';
     let addingMasterCategory = '';
+    let deletingMasterCategory = '';
 
     const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -759,6 +777,54 @@
       } finally {
         btn.disabled = false;
         btn.textContent = '追加する';
+      }
+    }
+
+    function openDeleteMasterModal(category) {
+      if (!CAN_EDIT_AUTH) return;
+      deletingMasterCategory = category;
+      const isWorker = category === 'worker';
+      document.getElementById('deleteMasterTitle').textContent = isWorker ? '作業員をマスタから削除' : '重機・車両をマスタから削除';
+      renderDeleteMasterList();
+      document.getElementById('deleteMasterModal').classList.remove('hidden');
+    }
+
+    function closeDeleteMasterModal() {
+      document.getElementById('deleteMasterModal').classList.add('hidden');
+      deletingMasterCategory = '';
+    }
+
+    function renderDeleteMasterList() {
+      const box = document.getElementById('deleteMasterList');
+      const list = deletingMasterCategory === 'worker' ? (appData.workers || []) : (appData.machines || []);
+      if (list.length === 0) {
+        box.innerHTML = `<div class="text-xs text-slate-400">登録されている項目はありません。</div>`;
+        return;
+      }
+
+      box.innerHTML = list.map(item => `
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <span class="text-xs font-bold text-slate-800">${item}</span>
+          <button type="button" onclick="confirmDeleteMasterItem('${escapeAttr(item)}')" class="text-[11px] bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-2.5 py-1 rounded font-bold">削除</button>
+        </div>
+      `).join('');
+    }
+
+    async function confirmDeleteMasterItem(name) {
+      if (!CAN_EDIT_AUTH || !deletingMasterCategory || !name) return;
+      const label = deletingMasterCategory === 'worker' ? '作業員' : '重機・車両';
+      const ok = confirm(`${label}「${name}」をマスタから削除しますか？\n（※過去の予定データの実績は残ります）`);
+      if (!ok) return;
+
+      try {
+        await postAction({ action: 'deleteMasterItem', category: deletingMasterCategory, name });
+        editingTarget.workers = editingTarget.workers.filter(w => w !== name);
+        editingTarget.machines = editingTarget.machines.filter(m => m !== name);
+        renderModalWorkerChips();
+        renderModalMachineChips();
+        renderDeleteMasterList();
+      } catch (err) {
+        alert('削除エラー: ' + err.message);
       }
     }
   </script>
