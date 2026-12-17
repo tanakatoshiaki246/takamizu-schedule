@@ -118,11 +118,14 @@
         </div>
       </div>
 
-      <div class="bg-slate-50 px-4 py-3 border-t flex justify-between gap-2">
-        <button onclick="clearCell()" class="text-xs text-red-600 font-bold px-3 py-2 rounded hover:bg-red-50">この枠を空にする</button>
+      <div class="bg-slate-50 px-4 py-3 border-t flex flex-wrap justify-between items-center gap-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="clearCell()" class="text-xs text-red-600 font-bold px-2.5 py-2 rounded hover:bg-red-50">空にする</button>
+          <button type="button" onclick="copyCurrentModalToNextDay()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold px-2.5 py-2 rounded">▶ 次の日にコピペ</button>
+        </div>
         <div class="flex gap-2">
-          <button onclick="closeModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
-          <button id="saveBtn" onclick="saveModal()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
+          <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+          <button id="saveBtn" type="button" onclick="saveModal()" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
         </div>
       </div>
     </div>
@@ -227,6 +230,14 @@
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
       return `${y}-${m}-${day}`;
+    }
+
+    function getNextDayISO(dateStr) {
+      const parts = String(dateStr || '').split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return '';
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      d.setDate(d.getDate() + 1);
+      return formatDateISO(d);
     }
 
     function getWeekDates() {
@@ -870,6 +881,62 @@
 
     function closeModal() {
       document.getElementById('editModal').classList.add('hidden');
+    }
+
+    function copyCurrentModalToNextDay() {
+      if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site) return;
+      const nextDate = getNextDayISO(editingTarget.date);
+      if (!nextDate) return;
+
+      const copyWorkers = Array.from(new Set(editingTarget.workers || []));
+      const copyMachines = Array.from(new Set(editingTarget.machines || []));
+      const copyNote = document.getElementById('modalNoteInput').value.trim();
+
+      if (!copyWorkers.length && !copyMachines.length && !copyNote) {
+        alert('コピーする内容（作業員・重機/車両・メモ）がありません。');
+        return;
+      }
+
+      const existingNext = findSchedule(nextDate, editingTarget.site);
+      const nextHasData = existingNext.workers.length > 0 || existingNext.machines.length > 0 || existingNext.note;
+      if (nextHasData) {
+        const overwriteOk = confirm(
+          `翌日（${nextDate}）の「${editingTarget.site}」にはすでに予定が入っています。上書きしてコピペしますか？`
+        );
+        if (!overwriteOk) return;
+      }
+
+      const { workerMap: nextWorkerMap, machineMap: nextMachineMap } = getOtherSiteAssignments(nextDate, editingTarget.site);
+      const dupWorkers = copyWorkers.filter(w => nextWorkerMap[w]);
+      if (dupWorkers.length > 0) {
+        alert(`翌日（${nextDate}）に作業員「${dupWorkers.join('、')}」は「${nextWorkerMap[dupWorkers[0]]}」へ配置済みのためコピペできません。`);
+        return;
+      }
+      const dupMachines = copyMachines.filter(m => nextMachineMap[m]);
+      if (dupMachines.length > 0) {
+        alert(`翌日（${nextDate}）に重機・車両「${dupMachines.join('、')}」は「${nextMachineMap[dupMachines[0]]}」で使用中のためコピペできません。`);
+        return;
+      }
+
+      const payload = {
+        date: nextDate,
+        site: editingTarget.site,
+        workers: copyWorkers,
+        machines: copyMachines,
+        note: copyNote
+      };
+
+      const existingIdx = appData.schedules.findIndex(s => s.date === nextDate && s.site === editingTarget.site);
+      if (existingIdx >= 0) {
+        appData.schedules[existingIdx] = payload;
+      } else {
+        appData.schedules.push(payload);
+      }
+
+      enqueueAction({ action: 'saveSchedule', payload });
+      closeModal();
+      renderAll();
+      alert(`翌日（${nextDate}）の「${editingTarget.site}」にコピペしました。\n「💾 まとめて反映」を押すと保存されます。`);
     }
 
     function saveModal() {
