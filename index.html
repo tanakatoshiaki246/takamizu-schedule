@@ -58,7 +58,7 @@
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
-      【管理者編集モード中】各マスのタップで配置・重機・メモを編集、現場名の横の「名前変更」「削除」で現場を管理できます。
+      【管理者編集モード中】「↑」「↓」で現場の並び順を変更できます（「休み」は一番下固定）。
     </div>
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
@@ -127,6 +127,7 @@
           <label class="block text-xs font-bold text-slate-600 mb-1">工事名・現場名</label>
           <input type="text" id="siteNameInput" placeholder="例：大井手川 河川維持" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
         </div>
+        <p id="siteAddHint" class="text-[11px] text-emerald-700 hidden">※追加した現場は「休み」の上に配置されます。</p>
         <p id="siteRenameHint" class="text-[11px] text-slate-500 hidden">※過去の予定データに登録されている同じ現場名も一括で書き換わります。</p>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
@@ -147,6 +148,7 @@
     let currentMonday = getMonday(new Date());
     let selectedWorker = 'ALL';
     let isEditMode = false;
+    let isMovingSite = false;
     let currentView = window.innerWidth < 640 ? 'card' : 'table';
     let editingTarget = { date: '', site: '', workers: [], machines: [] };
     let editingOldSiteName = '';
@@ -180,6 +182,23 @@
         dates.push(d);
       }
       return dates;
+    }
+
+    function getOrderedSites() {
+      const raw = Array.isArray(appData.sites) ? appData.sites : [];
+      const normal = [];
+      let hasHoliday = false;
+      raw.forEach(s => {
+        const name = String(s || '').trim();
+        if (!name) return;
+        if (name === '休み') {
+          hasHoliday = true;
+        } else if (!normal.includes(name)) {
+          normal.push(name);
+        }
+      });
+      if (hasHoliday) normal.push('休み');
+      return normal;
     }
 
     function applyServerData(res) {
@@ -300,7 +319,7 @@
 
       appData.workers.forEach(w => {
         const active = selectedWorker === w;
-        html += `<button onclick="selectWorkerFilter('${w}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">${w}</button>`;
+        html += `<button onclick="selectWorkerFilter('${escapeAttr(w)}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">${w}</button>`;
       });
       bar.innerHTML = html;
     }
@@ -325,9 +344,22 @@
       return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
+    function renderSiteMoveAndEditButtons(site, index, normalCount) {
+      if (!isEditMode || !CAN_EDIT_AUTH || site === '休み') return '';
+      const canUp = index > 0 && !isMovingSite;
+      const canDown = index < normalCount - 1 && !isMovingSite;
+
+      return `<div class="flex items-center gap-0.5 shrink-0">
+        <button type="button" ${canUp ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" title="上へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canUp ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↑</button>
+        <button type="button" ${canDown ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" title="下へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canDown ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↓</button>
+        <button type="button" onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold ml-0.5">名前変更</button>
+        <button type="button" onclick="deleteSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold">削除</button>
+      </div>`;
+    }
+
     function renderTable(weekDates) {
       const todayISO = formatDateISO(new Date());
-      let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-48 sticky left-0 z-10">工事名・現場</th>`;
+      let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-56 sticky left-0 z-10">工事名・現場</th>`;
       weekDates.forEach(d => {
         const iso = formatDateISO(d);
         const dow = d.getDay();
@@ -344,16 +376,14 @@
       thead += `</tr>`;
       document.getElementById('scheduleThead').innerHTML = thead;
 
+      const orderedSites = getOrderedSites();
+      const normalCount = orderedSites[orderedSites.length - 1] === '休み' ? orderedSites.length - 1 : orderedSites.length;
       let tbody = '';
-      appData.sites.forEach(site => {
+
+      orderedSites.forEach((site, idx) => {
         const isHolidayRow = site === '休み';
         const rowBg = isHolidayRow ? 'bg-rose-50/70' : 'bg-white';
-        const siteActions = (isEditMode && CAN_EDIT_AUTH)
-          ? `<div class="flex items-center gap-1 shrink-0">
-               <button type="button" onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold">名前変更</button>
-               ${!isHolidayRow ? `<button type="button" onclick="deleteSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold">削除</button>` : ''}
-             </div>`
-          : '';
+        const siteActions = renderSiteMoveAndEditButtons(site, idx, normalCount);
 
         tbody += `<tr class="${rowBg} hover:bg-slate-50">
           <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800'}">
@@ -412,6 +442,8 @@
     function renderCards(weekDates) {
       const container = document.getElementById('cardView');
       const todayISO = formatDateISO(new Date());
+      const orderedSites = getOrderedSites();
+      const normalCount = orderedSites[orderedSites.length - 1] === '休み' ? orderedSites.length - 1 : orderedSites.length;
       let html = '';
 
       weekDates.forEach(d => {
@@ -430,7 +462,7 @@
           <div class="divide-y divide-slate-200">`;
 
         let visibleCount = 0;
-        appData.sites.forEach(site => {
+        orderedSites.forEach((site, idx) => {
           const item = findSchedule(iso, site);
           const hasData = item.workers.length > 0 || item.machines.length > 0 || item.note;
           if (!isEditMode && !hasData) return;
@@ -439,11 +471,20 @@
           visibleCount++;
           const clickAttr = (isEditMode && CAN_EDIT_AUTH) ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
           const editStyle = (isEditMode && CAN_EDIT_AUTH) ? 'cursor-pointer hover:bg-amber-50' : '';
+          const cardMoveBtns = (isEditMode && CAN_EDIT_AUTH && site !== '休み')
+            ? `<div class="flex items-center gap-1" onclick="event.stopPropagation()">
+                 <button type="button" ${idx > 0 && !isMovingSite ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx > 0 && !isMovingSite ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↑</button>
+                 <button type="button" ${idx < normalCount - 1 && !isMovingSite ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx < normalCount - 1 && !isMovingSite ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↓</button>
+               </div>`
+            : '';
 
           html += `<div ${clickAttr} class="p-3 ${editStyle}">
-            <div class="flex justify-between items-center mb-1">
+            <div class="flex justify-between items-center mb-1 gap-2">
               <span class="font-bold text-sm ${site === '休み' ? 'text-rose-700' : 'text-slate-900'}">${site}</span>
-              ${(isEditMode && CAN_EDIT_AUTH) ? '<span class="text-[11px] text-amber-600 font-bold">タップで編集 ＞</span>' : ''}
+              <div class="flex items-center gap-2">
+                ${cardMoveBtns}
+                ${(isEditMode && CAN_EDIT_AUTH) ? '<span class="text-[11px] text-amber-600 font-bold">編集 ＞</span>' : ''}
+              </div>
             </div>
             <div class="flex flex-wrap gap-1.5 mb-1">
               ${item.workers.map(w => `<span class="px-2 py-0.5 rounded text-xs font-bold ${selectedWorker === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-800'}">${w}</span>`).join('')}
@@ -586,9 +627,11 @@
 
     function openSiteModal(oldName) {
       if (!CAN_EDIT_AUTH) return;
+      if (oldName === '休み') return;
       editingOldSiteName = oldName || '';
       document.getElementById('siteModalTitle').textContent = editingOldSiteName ? '現場名の変更' : '新しい現場を追加';
       document.getElementById('siteNameInput').value = editingOldSiteName;
+      document.getElementById('siteAddHint').classList.toggle('hidden', Boolean(editingOldSiteName));
       document.getElementById('siteRenameHint').classList.toggle('hidden', !editingOldSiteName);
       document.getElementById('siteModal').classList.remove('hidden');
       document.getElementById('siteNameInput').focus();
@@ -630,6 +673,20 @@
         await postAction({ action: 'deleteSite', siteName });
       } catch (err) {
         alert('削除エラー: ' + err.message);
+      }
+    }
+
+    async function moveSite(siteName, direction) {
+      if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isMovingSite) return;
+      isMovingSite = true;
+      renderAll();
+      try {
+        await postAction({ action: 'moveSite', siteName, direction });
+      } catch (err) {
+        alert('並び替えエラー: ' + err.message);
+      } finally {
+        isMovingSite = false;
+        renderAll();
       }
     }
   </script>
