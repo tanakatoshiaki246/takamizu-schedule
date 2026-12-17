@@ -70,8 +70,21 @@
   </section>
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
-    <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
-      【管理者編集モード中】変更は画面にすぐ反映されます。作業が終わったら右上の「💾 まとめて反映」を押してスプレッドシートへ保存してください。
+    <div id="announcementBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-950 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2">
+      <div class="flex items-start gap-1.5 min-w-0">
+        <span class="shrink-0">📢 お知らせ：</span>
+        <span id="announcementText" class="break-words"></span>
+      </div>
+      <button id="btnEditAnnouncementBanner" type="button" onclick="openAnnouncementModal()" class="hidden shrink-0 text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2 py-0.5 rounded font-bold">
+        ✏️ 編集
+      </button>
+    </div>
+
+    <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
+      <span>【管理者編集モード中】変更は画面にすぐ反映されます。作業が終わったら右上の「💾 まとめて反映」を押してスプレッドシートへ保存してください。</span>
+      <button type="button" onclick="openAnnouncementModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
+        📢 お知らせ編集
+      </button>
     </div>
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
@@ -83,6 +96,30 @@
 
     <div id="cardView" class="hidden space-y-3"></div>
   </main>
+
+  <!-- お知らせ編集モーダル -->
+  <div id="announcementModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <div class="text-sm font-bold">閲覧向けお知らせの編集</div>
+        <button onclick="closeAnnouncementModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">お知らせ内容（空にすると非表示になります）</label>
+          <textarea id="announcementInput" rows="3" placeholder="例：〇〇日は安全朝礼7:45開始／雨天時は待機連絡が入ります" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-500">※「反映する」で画面に反映され、右上の「💾 まとめて反映」でスプレッドシート（マスタD2）に保存されます。</p>
+      </div>
+      <div class="bg-slate-50 px-4 py-3 border-t flex justify-between items-center gap-2">
+        <button type="button" onclick="clearAnnouncementInput()" class="text-xs text-red-600 font-bold px-2.5 py-2 rounded hover:bg-red-50">空にして非表示</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeAnnouncementModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+          <button type="button" onclick="saveAnnouncementModal()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 予定編集モーダル -->
   <div id="editModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
@@ -198,7 +235,7 @@
     const adminParam = urlParams.get('admin') || '';
 
     let CAN_EDIT_AUTH = false;
-    let appData = { sites: [], workers: [], machines: [], schedules: [], updatedAt: '' };
+    let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
     let pendingActions = [];
     let isSyncing = false;
 
@@ -273,14 +310,59 @@
         sites: Array.isArray(res.sites) ? res.sites : [],
         workers: Array.isArray(res.workers) ? res.workers : [],
         machines: Array.isArray(res.machines) ? res.machines : [],
+        announcement: String(res.announcement || '').trim(),
         schedules: Array.isArray(res.schedules) ? res.schedules : [],
         updatedAt: res.updatedAt || ''
       };
       CAN_EDIT_AUTH = Boolean(res.isAdminAuth);
       renderAdminControls();
       renderSyncStatus();
+      renderAnnouncementBanner();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
+    }
+
+    function renderAnnouncementBanner() {
+      const banner = document.getElementById('announcementBanner');
+      const textEl = document.getElementById('announcementText');
+      const editBtn = document.getElementById('btnEditAnnouncementBanner');
+      const text = String(appData.announcement || '').trim();
+
+      if (text) {
+        textEl.textContent = text;
+        banner.classList.remove('hidden');
+      } else {
+        textEl.textContent = '';
+        banner.classList.add('hidden');
+      }
+
+      if (editBtn) {
+        editBtn.classList.toggle('hidden', !(isEditMode && CAN_EDIT_AUTH));
+      }
+    }
+
+    function openAnnouncementModal() {
+      if (!CAN_EDIT_AUTH) return;
+      document.getElementById('announcementInput').value = appData.announcement || '';
+      document.getElementById('announcementModal').classList.remove('hidden');
+      document.getElementById('announcementInput').focus();
+    }
+
+    function closeAnnouncementModal() {
+      document.getElementById('announcementModal').classList.add('hidden');
+    }
+
+    function clearAnnouncementInput() {
+      document.getElementById('announcementInput').value = '';
+    }
+
+    function saveAnnouncementModal() {
+      if (!CAN_EDIT_AUTH) return;
+      const text = document.getElementById('announcementInput').value.trim();
+      appData.announcement = text;
+      enqueueAction({ action: 'setAnnouncement', text });
+      closeAnnouncementModal();
+      renderAnnouncementBanner();
     }
 
     function renderSyncStatus() {
@@ -355,6 +437,7 @@
         document.getElementById('editBanner').classList.add('hidden');
         roleBadge.classList.remove('hidden');
       }
+      renderAnnouncementBanner();
       renderSyncStatus();
     }
 
