@@ -33,11 +33,14 @@
 
     <div class="bg-slate-800 border-t border-slate-700 px-3 py-2">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 flex-wrap">
           <button onclick="changeWeek(-7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">◀ 前週</button>
           <button onclick="goThisWeek()" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs">今週</button>
           <span id="weekRangeLabel" class="font-bold text-sm px-2 text-amber-300">----/--/-- 〜 --/--</span>
           <button onclick="changeWeek(7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">次週 ▶</button>
+          <button id="btnCopyPrevWeek" onclick="copyPreviousWeek()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded text-xs font-bold">
+            📋 前週をコピー
+          </button>
         </div>
 
         <div class="flex bg-slate-900 p-0.5 rounded text-xs">
@@ -58,7 +61,7 @@
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold">
-      【管理者編集モード中】現場・作業員・重機/車両の追加・名前変更・削除や、「↑」「↓」での並び替えが可能です（「休み」は一番下固定）。
+      【管理者編集モード中】現場・作業員・重機/車両の追加・名前変更・削除、「前週をコピー」、や「↑」「↓」での並び替えが可能です（「休み」は一番下固定）。
     </div>
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
@@ -187,6 +190,7 @@
     let selectedWorker = 'ALL';
     let isEditMode = false;
     let isMovingSite = false;
+    let isCopyingWeek = false;
     let currentView = window.innerWidth < 640 ? 'card' : 'table';
     let editingTarget = { date: '', site: '', workers: [], machines: [] };
     let editingOldSiteName = '';
@@ -255,9 +259,15 @@
       const existingAdmin = document.getElementById('adminControlsGroup');
       if (existingAdmin) existingAdmin.remove();
       const roleBadge = document.getElementById('roleBadge');
+      const copyBtn = document.getElementById('btnCopyPrevWeek');
 
       if (CAN_EDIT_AUTH) {
         roleBadge.classList.add('hidden');
+        if (copyBtn) {
+          copyBtn.classList.toggle('hidden', !isEditMode);
+          copyBtn.disabled = isCopyingWeek;
+          copyBtn.textContent = isCopyingWeek ? 'コピー中...' : '📋 前週をコピー';
+        }
         const group = document.createElement('div');
         group.id = 'adminControlsGroup';
         group.className = 'flex items-center gap-1.5 flex-wrap';
@@ -279,6 +289,7 @@
         actions.appendChild(group);
       } else {
         isEditMode = false;
+        if (copyBtn) copyBtn.classList.add('hidden');
         document.getElementById('editBanner').classList.add('hidden');
         roleBadge.classList.remove('hidden');
       }
@@ -307,6 +318,37 @@
       });
       const res = await response.json();
       applyServerData(res);
+      return res;
+    }
+
+    async function copyPreviousWeek() {
+      if (!CAN_EDIT_AUTH || !isEditMode || isCopyingWeek) return;
+      const targetDates = getWeekDates().map(formatDateISO);
+      const prevStart = new Date(currentMonday);
+      prevStart.setDate(currentMonday.getDate() - 7);
+      const prevEnd = new Date(prevStart);
+      prevEnd.setDate(prevStart.getDate() + 6);
+
+      const targetStart = getWeekDates()[0];
+      const targetEnd = getWeekDates()[6];
+
+      const ok = confirm(
+        `前週（${prevStart.getMonth() + 1}/${prevStart.getDate()}〜${prevEnd.getMonth() + 1}/${prevEnd.getDate()}）の予定を、表示中の週（${targetStart.getMonth() + 1}/${targetStart.getDate()}〜${targetEnd.getMonth() + 1}/${targetEnd.getDate()}）にまとめてコピーしますか？\n（※すでに予定が入っている枠や、同日に他現場へ配置済みの作業員・重機はスキップされます）`
+      );
+      if (!ok) return;
+
+      isCopyingWeek = true;
+      renderAdminControls();
+      try {
+        const res = await postAction({ action: 'copyPreviousWeek', targetWeekDates: targetDates });
+        const summary = res.copySummary || { copiedCount: 0, skippedCount: 0 };
+        alert(`前週コピーが完了しました。\n追加：${summary.copiedCount}件 / スキップ：${summary.skippedCount}件`);
+      } catch (err) {
+        alert('前週コピーエラー: ' + err.message);
+      } finally {
+        isCopyingWeek = false;
+        renderAdminControls();
+      }
     }
 
     function changeWeek(days) {
@@ -324,6 +366,7 @@
       const toggle = document.getElementById('editModeToggle');
       isEditMode = toggle ? toggle.checked : false;
       document.getElementById('editBanner').classList.toggle('hidden', !isEditMode);
+      renderAdminControls();
       renderAll();
     }
 
