@@ -19,16 +19,10 @@
         <span class="bg-amber-500 text-slate-950 font-bold text-xs px-2 py-0.5 rounded">工程管理</span>
         <h1 class="font-bold text-base sm:text-lg">週間工事予定表</h1>
         <span id="updatedBadge" class="text-[11px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded">読込中...</span>
-        <span id="pendingBadge" class="hidden text-[11px] font-bold text-amber-200 bg-amber-900/80 border border-amber-500/60 px-2 py-0.5 rounded">● 未反映の変更あり (0件)</span>
+        <span id="savingBadge" class="hidden text-[11px] font-bold text-amber-200 bg-amber-900/80 border border-amber-500/60 px-2 py-0.5 rounded">⏳ 反映中...</span>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap" id="headerActions">
-        <button id="btnSyncNow" onclick="syncPendingChanges()" class="hidden text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-3 py-1.5 rounded shadow">
-          💾 まとめて反映
-        </button>
-        <button id="btnDiscardChanges" onclick="discardPendingChanges()" class="hidden text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold px-2.5 py-1.5 rounded">
-          ↩ 変更を破棄
-        </button>
         <button onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded flex items-center gap-1">
           ↻ 最新化
         </button>
@@ -81,7 +75,7 @@
     </div>
 
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
-      <span>【管理者編集モード中】変更は画面にすぐ反映されます。作業が終わったら右上の「💾 まとめて反映」を押してスプレッドシートへ保存してください。</span>
+      <span>【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。</span>
       <button type="button" onclick="openAnnouncementModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
         📢 お知らせ編集
       </button>
@@ -109,7 +103,7 @@
           <label class="block text-xs font-bold text-slate-600 mb-1">お知らせ内容（空にすると非表示になります）</label>
           <textarea id="announcementInput" rows="3" placeholder="例：〇〇日は安全朝礼7:45開始／雨天時は待機連絡が入ります" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
         </div>
-        <p class="text-[11px] text-slate-500">※「反映する」で画面に反映され、右上の「💾 まとめて反映」でスプレッドシート（マスタD2）に保存されます。</p>
+        <p class="text-[11px] text-slate-500">※「反映する」を押すとスプレッドシート（マスタD2）へ即時保存されます。</p>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-between items-center gap-2">
         <button type="button" onclick="clearAnnouncementInput()" class="text-xs text-red-600 font-bold px-2.5 py-2 rounded hover:bg-red-50">空にして非表示</button>
@@ -180,8 +174,8 @@
           <label class="block text-xs font-bold text-slate-600 mb-1">工事名・現場名</label>
           <input type="text" id="siteNameInput" placeholder="例：大井手川 河川維持" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
         </div>
-        <p id="siteAddHint" class="text-[11px] text-emerald-700 hidden">※追加した現場は「休み」の上に配置されます（「まとめて反映」で保存）。</p>
-        <p id="siteRenameHint" class="text-[11px] text-slate-500 hidden">※過去の予定データに登録されている同じ現場名も一括で書き換わります（「まとめて反映」で保存）。</p>
+        <p id="siteAddHint" class="text-[11px] text-emerald-700 hidden">※追加した現場は「休み」の上に配置され、即時保存されます。</p>
+        <p id="siteRenameHint" class="text-[11px] text-slate-500 hidden">※過去の予定データに登録されている同じ現場名も一括で書き換わります。</p>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
         <button onclick="closeSiteModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
@@ -219,7 +213,7 @@
         <button onclick="closeManageMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
       <div class="p-4 space-y-3 max-h-[65vh] overflow-y-auto">
-        <p class="text-[11px] text-slate-500">変更内容は画面にすぐ反映され、「💾 まとめて反映」を押したときにスプレッドシートへ保存されます。</p>
+        <p class="text-[11px] text-slate-500">変更内容はスプレッドシートへ即時反映されます。</p>
         <div id="manageMasterList" class="space-y-1.5"></div>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end">
@@ -236,8 +230,7 @@
 
     let CAN_EDIT_AUTH = false;
     let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
-    let pendingActions = [];
-    let isSyncing = false;
+    let isBusy = false;
 
     let currentMonday = getMonday(new Date());
     let selectedWorker = 'ALL';
@@ -304,6 +297,15 @@
       return normal;
     }
 
+    function setBusyState(flag) {
+      isBusy = Boolean(flag);
+      document.getElementById('savingBadge').classList.toggle('hidden', !isBusy);
+      const copyBtn = document.getElementById('btnCopyPrevWeek');
+      const clearBtn = document.getElementById('btnClearWeek');
+      if (copyBtn) copyBtn.disabled = isBusy;
+      if (clearBtn) clearBtn.disabled = isBusy;
+    }
+
     function applyServerData(res) {
       if (res.error) throw new Error(res.error);
       appData = {
@@ -316,7 +318,6 @@
       };
       CAN_EDIT_AUTH = Boolean(res.isAdminAuth);
       renderAdminControls();
-      renderSyncStatus();
       renderAnnouncementBanner();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
@@ -356,40 +357,19 @@
       document.getElementById('announcementInput').value = '';
     }
 
-    function saveAnnouncementModal() {
-      if (!CAN_EDIT_AUTH) return;
+    async function saveAnnouncementModal() {
+      if (!CAN_EDIT_AUTH || isBusy) return;
       const text = document.getElementById('announcementInput').value.trim();
+      const prev = appData.announcement;
       appData.announcement = text;
-      enqueueAction({ action: 'setAnnouncement', text });
       closeAnnouncementModal();
       renderAnnouncementBanner();
-    }
 
-    function renderSyncStatus() {
-      const pendingBadge = document.getElementById('pendingBadge');
-      const syncBtn = document.getElementById('btnSyncNow');
-      const discardBtn = document.getElementById('btnDiscardChanges');
-      const count = pendingActions.length;
-
-      if (!CAN_EDIT_AUTH || count === 0) {
-        pendingBadge.classList.add('hidden');
-        syncBtn.classList.add('hidden');
-        discardBtn.classList.add('hidden');
-        return;
+      try {
+        await commitAction({ action: 'setAnnouncement', text }, { refreshOnError: true, revert: () => { appData.announcement = prev; renderAnnouncementBanner(); } });
+      } catch (err) {
+        alert('お知らせの保存に失敗しました: ' + err.message);
       }
-
-      pendingBadge.classList.remove('hidden');
-      pendingBadge.textContent = `● 未反映の変更あり (${count}件)`;
-      syncBtn.classList.remove('hidden');
-      discardBtn.classList.remove('hidden');
-      syncBtn.disabled = isSyncing;
-      discardBtn.disabled = isSyncing;
-      syncBtn.textContent = isSyncing ? '反映中...' : '💾 まとめて反映';
-    }
-
-    function enqueueAction(actionObj) {
-      pendingActions.push(actionObj);
-      renderSyncStatus();
     }
 
     function renderAdminControls() {
@@ -404,11 +384,11 @@
         roleBadge.classList.add('hidden');
         if (copyBtn) {
           copyBtn.classList.toggle('hidden', !isEditMode);
-          copyBtn.disabled = isSyncing;
+          copyBtn.disabled = isBusy;
         }
         if (clearBtn) {
           clearBtn.classList.toggle('hidden', !isEditMode);
-          clearBtn.disabled = isSyncing;
+          clearBtn.disabled = isBusy;
         }
         const group = document.createElement('div');
         group.id = 'adminControlsGroup';
@@ -431,22 +411,15 @@
         actions.appendChild(group);
       } else {
         isEditMode = false;
-        pendingActions = [];
         if (copyBtn) copyBtn.classList.add('hidden');
         if (clearBtn) clearBtn.classList.add('hidden');
         document.getElementById('editBanner').classList.add('hidden');
         roleBadge.classList.remove('hidden');
       }
       renderAnnouncementBanner();
-      renderSyncStatus();
     }
 
     async function loadData() {
-      if (pendingActions.length > 0) {
-        const ok = confirm(`未反映の変更が ${pendingActions.length} 件あります。破棄してサーバーから最新データを読み込みますか？`);
-        if (!ok) return;
-        pendingActions = [];
-      }
       document.getElementById('updatedBadge').textContent = '更新中...';
       try {
         const endpoint = adminParam
@@ -461,60 +434,32 @@
       }
     }
 
-    async function discardPendingChanges() {
-      if (pendingActions.length === 0 || isSyncing) return;
-      const ok = confirm(`未反映の変更（${pendingActions.length}件）をすべて破棄して、保存済みの状態に戻しますか？`);
-      if (!ok) return;
-      pendingActions = [];
-      renderSyncStatus();
-      await loadData();
-    }
-
-    async function postAction(payloadObj) {
-      const response = await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
-      });
-      const res = await response.json();
-      if (res.error) throw new Error(res.error);
-      return res;
-    }
-
-    async function syncPendingChanges() {
-      if (!CAN_EDIT_AUTH || pendingActions.length === 0 || isSyncing) return;
-      isSyncing = true;
-      renderAdminControls();
+    async function commitAction(payloadObj, opts = {}) {
+      setBusyState(true);
       document.getElementById('updatedBadge').textContent = '反映中...';
-
-      const queueSnapshot = [...pendingActions];
-      const total = queueSnapshot.length;
-      let latestRes = null;
-
       try {
-        for (let i = 0; i < queueSnapshot.length; i++) {
-          document.getElementById('updatedBadge').textContent = `反映中 (${i + 1}/${total})...`;
-          latestRes = await postAction(queueSnapshot[i]);
-        }
-        pendingActions = [];
-        if (latestRes) {
-          applyServerData(latestRes);
-        } else {
+        const response = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
+        });
+        const res = await response.json();
+        if (res.error) throw new Error(res.error);
+        applyServerData(res);
+        return res;
+      } catch (err) {
+        if (typeof opts.revert === 'function') opts.revert();
+        if (opts.refreshOnError) {
           await loadData();
         }
-        alert(`変更（${total}件）をスプレッドシートへ反映しました。`);
-      } catch (err) {
-        alert(`反映途中でエラーが発生しました: ${err.message}\n最新データを再読み込みします。`);
-        pendingActions = [];
-        await loadData();
+        throw err;
       } finally {
-        isSyncing = false;
-        renderAdminControls();
+        setBusyState(false);
       }
     }
 
-    function copyPreviousWeek() {
-      if (!CAN_EDIT_AUTH || !isEditMode || isSyncing) return;
+    async function copyPreviousWeek() {
+      if (!CAN_EDIT_AUTH || !isEditMode || isBusy) return;
       const weekDates = getWeekDates();
       const targetDates = weekDates.map(formatDateISO);
       const prevStart = new Date(currentMonday);
@@ -526,86 +471,21 @@
       const targetEnd = weekDates[6];
 
       const ok = confirm(
-        `前週（${prevStart.getMonth() + 1}/${prevStart.getDate()}〜${prevEnd.getMonth() + 1}/${prevEnd.getDate()}）の予定を、表示中の週（${targetStart.getMonth() + 1}/${targetStart.getDate()}〜${targetEnd.getMonth() + 1}/${targetEnd.getDate()}）にまとめてコピーしますか？\n（※「まとめて反映」を押したときにスプレッドシートへ保存されます）`
+        `前週（${prevStart.getMonth() + 1}/${prevStart.getDate()}〜${prevEnd.getMonth() + 1}/${prevEnd.getDate()}）の予定を、表示中の週（${targetStart.getMonth() + 1}/${targetStart.getDate()}〜${targetEnd.getMonth() + 1}/${targetEnd.getDate()}）にまとめてコピーしますか？`
       );
       if (!ok) return;
 
-      const activeSites = new Set(getOrderedSites());
-      const activeWorkers = new Set(appData.workers || []);
-      const activeMachines = new Set(appData.machines || []);
-
-      const existingByDateSite = {};
-      const busyWorkersByDate = {};
-      const busyMachinesByDate = {};
-
-      (appData.schedules || []).forEach(s => {
-        const wList = s.workers || [];
-        const mList = normalizeMachines(s);
-        existingByDateSite[`${s.date}__${s.site}`] = { workers: wList, machines: mList, note: s.note || '' };
-        if (!busyWorkersByDate[s.date]) busyWorkersByDate[s.date] = new Set();
-        if (!busyMachinesByDate[s.date]) busyMachinesByDate[s.date] = new Set();
-        wList.forEach(w => busyWorkersByDate[s.date].add(w));
-        mList.forEach(m => busyMachinesByDate[s.date].add(m));
-      });
-
-      const sourceMap = {};
-      for (let i = 0; i < 7; i++) {
-        const targetStr = targetDates[i];
-        const parts = targetStr.split('-').map(Number);
-        const targetDateObj = new Date(parts[0], parts[1] - 1, parts[2]);
-        const prevDateObj = new Date(targetDateObj);
-        prevDateObj.setDate(targetDateObj.getDate() - 7);
-        sourceMap[formatDateISO(prevDateObj)] = targetStr;
+      try {
+        const res = await commitAction({ action: 'copyPreviousWeek', targetWeekDates: targetDates }, { refreshOnError: true });
+        const summary = res.copySummary || { copiedCount: 0, skippedCount: 0 };
+        alert(`前週のコピーが完了しました（追加：${summary.copiedCount}件 / スキップ：${summary.skippedCount}件）`);
+      } catch (err) {
+        alert('コピーに失敗しました: ' + err.message);
       }
-
-      let copiedCount = 0;
-      let skippedCount = 0;
-
-      (appData.schedules || []).forEach(s => {
-        const dstDate = sourceMap[s.date];
-        if (!dstDate) return;
-        const site = s.site;
-        if (!site || !activeSites.has(site)) {
-          skippedCount++;
-          return;
-        }
-        const srcWorkers = (s.workers || []).filter(w => activeWorkers.has(w));
-        const srcMachines = normalizeMachines(s).filter(m => activeMachines.has(m));
-        const srcNote = s.note || '';
-        if (!srcWorkers.length && !srcMachines.length && !srcNote) return;
-
-        const existingDst = existingByDateSite[`${dstDate}__${site}`];
-        if (existingDst && (existingDst.workers.length || existingDst.machines.length || existingDst.note)) {
-          skippedCount++;
-          return;
-        }
-
-        if (!busyWorkersByDate[dstDate]) busyWorkersByDate[dstDate] = new Set();
-        if (!busyMachinesByDate[dstDate]) busyMachinesByDate[dstDate] = new Set();
-
-        const validWorkers = Array.from(new Set(srcWorkers.filter(w => !busyWorkersByDate[dstDate].has(w))));
-        const validMachines = Array.from(new Set(srcMachines.filter(m => !busyMachinesByDate[dstDate].has(m))));
-
-        if (!validWorkers.length && !validMachines.length && !srcNote) {
-          skippedCount++;
-          return;
-        }
-
-        const newItem = { date: dstDate, site, workers: validWorkers, machines: validMachines, note: srcNote };
-        appData.schedules.push(newItem);
-        existingByDateSite[`${dstDate}__${site}`] = newItem;
-        validWorkers.forEach(w => busyWorkersByDate[dstDate].add(w));
-        validMachines.forEach(m => busyMachinesByDate[dstDate].add(m));
-        copiedCount++;
-      });
-
-      enqueueAction({ action: 'copyPreviousWeek', targetWeekDates: targetDates });
-      renderAll();
-      alert(`画面上に反映しました（追加：${copiedCount}件 / スキップ：${skippedCount}件）。\n「💾 まとめて反映」を押すと保存されます。`);
     }
 
-    function clearCurrentWeekSchedules() {
-      if (!CAN_EDIT_AUTH || !isEditMode || isSyncing) return;
+    async function clearCurrentWeekSchedules() {
+      if (!CAN_EDIT_AUTH || !isEditMode || isBusy) return;
       const weekDates = getWeekDates();
       const targetDates = weekDates.map(formatDateISO);
       const targetDateSet = new Set(targetDates);
@@ -619,13 +499,17 @@
       const start = weekDates[0];
       const end = weekDates[6];
       const ok = confirm(
-        `表示中の週（${start.getMonth() + 1}/${start.getDate()}(月)〜${end.getMonth() + 1}/${end.getDate()}(日)）の予定（${weekScheduleCount}件）を画面上から削除しますか？\n（※「まとめて反映」を押したときにスプレッドシートへ保存されます）`
+        `表示中の週（${start.getMonth() + 1}/${start.getDate()}(月)〜${end.getMonth() + 1}/${end.getDate()}(日)）の予定（${weekScheduleCount}件）をすべて削除しますか？`
       );
       if (!ok) return;
 
-      appData.schedules = (appData.schedules || []).filter(s => !targetDateSet.has(s.date));
-      enqueueAction({ action: 'clearWeekSchedules', targetWeekDates: targetDates });
-      renderAll();
+      try {
+        const res = await commitAction({ action: 'clearWeekSchedules', targetWeekDates: targetDates }, { refreshOnError: true });
+        const summary = res.clearSummary || { deletedCount: 0 };
+        alert(`この週の予定を削除しました（削除：${summary.deletedCount}件）`);
+      } catch (err) {
+        alert('削除に失敗しました: ' + err.message);
+      }
     }
 
     function changeWeek(days) {
@@ -712,8 +596,8 @@
 
     function renderSiteMoveAndEditButtons(site, index, normalCount) {
       if (!isEditMode || !CAN_EDIT_AUTH || site === '休み') return '';
-      const canUp = index > 0 && !isSyncing;
-      const canDown = index < normalCount - 1 && !isSyncing;
+      const canUp = index > 0 && !isBusy;
+      const canDown = index < normalCount - 1 && !isBusy;
 
       return `<div class="flex items-center gap-0.5 shrink-0">
         <button type="button" ${canUp ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" title="上へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canUp ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↑</button>
@@ -839,8 +723,8 @@
           const editStyle = (isEditMode && CAN_EDIT_AUTH) ? 'cursor-pointer hover:bg-amber-50' : '';
           const cardMoveBtns = (isEditMode && CAN_EDIT_AUTH && site !== '休み')
             ? `<div class="flex items-center gap-1" onclick="event.stopPropagation()">
-                 <button type="button" ${idx > 0 && !isSyncing ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx > 0 && !isSyncing ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↑</button>
-                 <button type="button" ${idx < normalCount - 1 && !isSyncing ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx < normalCount - 1 && !isSyncing ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↓</button>
+                 <button type="button" ${idx > 0 && !isBusy ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx > 0 && !isBusy ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↑</button>
+                 <button type="button" ${idx < normalCount - 1 && !isBusy ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx < normalCount - 1 && !isBusy ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↓</button>
                </div>`
             : '';
 
@@ -966,8 +850,8 @@
       document.getElementById('editModal').classList.add('hidden');
     }
 
-    function copyCurrentModalToNextDay() {
-      if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site) return;
+    async function copyCurrentModalToNextDay() {
+      if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
       const nextDate = getNextDayISO(editingTarget.date);
       if (!nextDate) return;
 
@@ -1009,21 +893,23 @@
         note: copyNote
       };
 
+      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const existingIdx = appData.schedules.findIndex(s => s.date === nextDate && s.site === editingTarget.site);
-      if (existingIdx >= 0) {
-        appData.schedules[existingIdx] = payload;
-      } else {
-        appData.schedules.push(payload);
-      }
+      if (existingIdx >= 0) appData.schedules[existingIdx] = payload;
+      else appData.schedules.push(payload);
 
-      enqueueAction({ action: 'saveSchedule', payload });
       closeModal();
       renderAll();
-      alert(`翌日（${nextDate}）の「${editingTarget.site}」にコピペしました。\n「💾 まとめて反映」を押すと保存されます。`);
+
+      try {
+        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
+      } catch (err) {
+        alert('コピペの保存に失敗しました: ' + err.message);
+      }
     }
 
-    function saveModal() {
-      if (!CAN_EDIT_AUTH) return;
+    async function saveModal() {
+      if (!CAN_EDIT_AUTH || isBusy) return;
       const newWorkers = Array.from(new Set(editingTarget.workers || []));
       const newMachines = Array.from(new Set(editingTarget.machines || []));
       const noteStr = document.getElementById('modalNoteInput').value.trim();
@@ -1048,6 +934,7 @@
         note: noteStr
       };
 
+      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const isEmpty = (!newWorkers.length && !newMachines.length && !noteStr);
       const existingIdx = appData.schedules.findIndex(s => s.date === payload.date && s.site === payload.site);
 
@@ -1059,9 +946,14 @@
         appData.schedules.push(payload);
       }
 
-      enqueueAction({ action: 'saveSchedule', payload });
       closeModal();
       renderAll();
+
+      try {
+        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
+      } catch (err) {
+        alert('保存に失敗しました: ' + err.message);
+      }
     }
 
     function openSiteModal(oldName) {
@@ -1080,8 +972,8 @@
       document.getElementById('siteModal').classList.add('hidden');
     }
 
-    function saveSiteModal() {
-      if (!CAN_EDIT_AUTH) return;
+    async function saveSiteModal() {
+      if (!CAN_EDIT_AUTH || isBusy) return;
       const newName = document.getElementById('siteNameInput').value.trim();
       if (!newName) {
         alert('現場名を入力してください。');
@@ -1092,52 +984,35 @@
         return;
       }
 
-      if (!editingOldSiteName) {
-        const holidayIdx = appData.sites.indexOf('休み');
-        if (holidayIdx >= 0) {
-          appData.sites.splice(holidayIdx, 0, newName);
-        } else {
-          appData.sites.push(newName);
-        }
-      } else if (editingOldSiteName !== newName) {
-        appData.sites = appData.sites.map(s => s === editingOldSiteName ? newName : s);
-        appData.schedules.forEach(s => {
-          if (s.site === editingOldSiteName) s.site = newName;
-        });
-      }
-
-      enqueueAction({ action: 'updateSite', oldName: editingOldSiteName, newName });
+      const oldName = editingOldSiteName;
       closeSiteModal();
-      renderAll();
+
+      try {
+        await commitAction({ action: 'updateSite', oldName, newName }, { refreshOnError: true });
+      } catch (err) {
+        alert('現場の反映に失敗しました: ' + err.message);
+      }
     }
 
-    function deleteSite(siteName) {
-      if (!CAN_EDIT_AUTH || !siteName || siteName === '休み') return;
-      const ok = confirm(`現場「${siteName}」を一覧から削除しますか？\n（※「まとめて反映」を押したときに保存され、過去の予定データの実績は残ります）`);
+    async function deleteSite(siteName) {
+      if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
+      const ok = confirm(`現場「${siteName}」を一覧から削除しますか？\n（※過去の予定データの実績は残ります）`);
       if (!ok) return;
 
-      appData.sites = appData.sites.filter(s => s !== siteName);
-      enqueueAction({ action: 'deleteSite', siteName });
-      renderAll();
+      try {
+        await commitAction({ action: 'deleteSite', siteName }, { refreshOnError: true });
+      } catch (err) {
+        alert('現場の削除に失敗しました: ' + err.message);
+      }
     }
 
-    function moveSite(siteName, direction) {
-      if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isSyncing) return;
-      const ordered = getOrderedSites();
-      const normalCount = ordered[ordered.length - 1] === '休み' ? ordered.length - 1 : ordered.length;
-      const idx = ordered.indexOf(siteName);
-      if (idx < 0 || idx >= normalCount) return;
-
-      const nextIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (nextIdx < 0 || nextIdx >= normalCount) return;
-
-      const temp = ordered[idx];
-      ordered[idx] = ordered[nextIdx];
-      ordered[nextIdx] = temp;
-
-      appData.sites = ordered;
-      enqueueAction({ action: 'moveSite', siteName, direction });
-      renderAll();
+    async function moveSite(siteName, direction) {
+      if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
+      try {
+        await commitAction({ action: 'moveSite', siteName, direction }, { refreshOnError: true });
+      } catch (err) {
+        alert('並び替えに失敗しました: ' + err.message);
+      }
     }
 
     function openMasterModal(category) {
@@ -1149,7 +1024,7 @@
       const input = document.getElementById('masterNameInput');
       input.value = '';
       input.placeholder = isWorker ? '例：山田' : '例：2t ダンプ(2号)';
-      document.getElementById('masterAddHint').textContent = '※画面にすぐ反映され、「💾 まとめて反映」を押したときにスプレッドシートへ保存されます。';
+      document.getElementById('masterAddHint').textContent = '※「反映する」を押すとスプレッドシートへ即時保存されます。';
       document.getElementById('masterModal').classList.remove('hidden');
       input.focus();
     }
@@ -1159,23 +1034,22 @@
       addingMasterCategory = '';
     }
 
-    function saveMasterModal() {
-      if (!CAN_EDIT_AUTH || !addingMasterCategory) return;
+    async function saveMasterModal() {
+      if (!CAN_EDIT_AUTH || !addingMasterCategory || isBusy) return;
       const name = document.getElementById('masterNameInput').value.trim();
       if (!name) {
         alert('名称を入力してください。');
         return;
       }
 
-      if (addingMasterCategory === 'worker') {
-        if (!appData.workers.includes(name)) appData.workers.push(name);
-      } else if (addingMasterCategory === 'machine') {
-        if (!appData.machines.includes(name)) appData.machines.push(name);
-      }
-
-      enqueueAction({ action: 'addMasterItem', category: addingMasterCategory, name });
+      const category = addingMasterCategory;
       closeMasterModal();
-      renderAll();
+
+      try {
+        await commitAction({ action: 'addMasterItem', category, name }, { refreshOnError: true });
+      } catch (err) {
+        alert('追加に失敗しました: ' + err.message);
+      }
     }
 
     function openManageMasterModal(category) {
@@ -1211,8 +1085,8 @@
       `).join('');
     }
 
-    function promptRenameMasterItem(oldName) {
-      if (!CAN_EDIT_AUTH || !managingMasterCategory || !oldName) return;
+    async function promptRenameMasterItem(oldName) {
+      if (!CAN_EDIT_AUTH || !managingMasterCategory || !oldName || isBusy) return;
       const label = managingMasterCategory === 'worker' ? '作業員' : '重機・車両';
       const newName = prompt(`${label}「${oldName}」の新しい名前を入力してください。`, oldName);
       if (newName === null) return;
@@ -1223,50 +1097,30 @@
       }
       if (cleanNew === oldName) return;
 
-      if (managingMasterCategory === 'worker') {
-        appData.workers = Array.from(new Set(appData.workers.map(w => w === oldName ? cleanNew : w)));
-        appData.schedules.forEach(s => {
-          s.workers = Array.from(new Set((s.workers || []).map(w => w === oldName ? cleanNew : w)));
-        });
-        editingTarget.workers = Array.from(new Set(editingTarget.workers.map(w => w === oldName ? cleanNew : w)));
-        if (selectedWorker === oldName) selectedWorker = cleanNew;
-      } else {
-        appData.machines = Array.from(new Set(appData.machines.map(m => m === oldName ? cleanNew : m)));
-        appData.schedules.forEach(s => {
-          const mList = normalizeMachines(s);
-          s.machines = Array.from(new Set(mList.map(m => m === oldName ? cleanNew : m)));
-        });
-        editingTarget.machines = Array.from(new Set(editingTarget.machines.map(m => m === oldName ? cleanNew : m)));
+      try {
+        await commitAction({ action: 'renameMasterItem', category: managingMasterCategory, oldName, newName: cleanNew }, { refreshOnError: true });
+        renderModalWorkerChips();
+        renderModalMachineChips();
+        renderManageMasterList();
+      } catch (err) {
+        alert('名前変更に失敗しました: ' + err.message);
       }
-
-      enqueueAction({ action: 'renameMasterItem', category: managingMasterCategory, oldName, newName: cleanNew });
-      renderModalWorkerChips();
-      renderModalMachineChips();
-      renderManageMasterList();
-      renderAll();
     }
 
-    function confirmDeleteMasterItem(name) {
-      if (!CAN_EDIT_AUTH || !managingMasterCategory || !name) return;
+    async function confirmDeleteMasterItem(name) {
+      if (!CAN_EDIT_AUTH || !managingMasterCategory || !name || isBusy) return;
       const label = managingMasterCategory === 'worker' ? '作業員' : '重機・車両';
-      const ok = confirm(`${label}「${name}」をマスタから削除しますか？\n（※「まとめて反映」を押したときに保存され、過去の予定データの実績は残ります）`);
+      const ok = confirm(`${label}「${name}」をマスタから削除しますか？\n（※過去の予定データの実績は残ります）`);
       if (!ok) return;
 
-      if (managingMasterCategory === 'worker') {
-        appData.workers = appData.workers.filter(w => w !== name);
-        if (selectedWorker === name) selectedWorker = 'ALL';
-      } else {
-        appData.machines = appData.machines.filter(m => m !== name);
+      try {
+        await commitAction({ action: 'deleteMasterItem', category: managingMasterCategory, name }, { refreshOnError: true });
+        renderModalWorkerChips();
+        renderModalMachineChips();
+        renderManageMasterList();
+      } catch (err) {
+        alert('削除に失敗しました: ' + err.message);
       }
-
-      editingTarget.workers = editingTarget.workers.filter(w => w !== name);
-      editingTarget.machines = editingTarget.machines.filter(m => m !== name);
-
-      enqueueAction({ action: 'deleteMasterItem', category: managingMasterCategory, name });
-      renderModalWorkerChips();
-      renderModalMachineChips();
-      renderManageMasterList();
-      renderAll();
     }
   </script>
 </body>
