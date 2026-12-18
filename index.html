@@ -13,6 +13,14 @@
 </head>
 <body class="bg-slate-100 text-slate-800 pb-20">
 
+  <!-- 反映中の画面ロックオーバーレイ -->
+  <div id="busyOverlay" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-[100] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl px-6 py-4 flex items-center gap-3 border border-slate-200">
+      <div class="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
+      <div class="text-sm font-bold text-slate-800">スプレッドシートへ反映中...</div>
+    </div>
+  </div>
+
   <header class="bg-slate-900 text-white sticky top-0 z-30 shadow">
     <div class="max-w-7xl mx-auto px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2 flex-wrap">
@@ -64,14 +72,11 @@
   </section>
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
-    <div id="announcementBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-950 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2">
+    <div id="announcementBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-950 px-3 py-2 rounded text-xs font-bold">
       <div class="flex items-start gap-1.5 min-w-0">
         <span class="shrink-0">📢 お知らせ：</span>
-        <span id="announcementText" class="break-words"></span>
+        <span id="announcementText" class="break-words whitespace-pre-line"></span>
       </div>
-      <button id="btnEditAnnouncementBanner" type="button" onclick="openAnnouncementModal()" class="hidden shrink-0 text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2 py-0.5 rounded font-bold">
-        ✏️ 編集
-      </button>
     </div>
 
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
@@ -100,8 +105,8 @@
       </div>
       <div class="p-4 space-y-3">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">お知らせ内容（空にすると非表示になります）</label>
-          <textarea id="announcementInput" rows="3" placeholder="例：〇〇日は安全朝礼7:45開始／雨天時は待機連絡が入ります" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          <label class="block text-xs font-bold text-slate-600 mb-1">お知らせ内容（改行OK／空にすると非表示）</label>
+          <textarea id="announcementInput" rows="4" placeholder="例：〇〇日は安全朝礼7:45開始&#10;雨天時は待機連絡が入ります" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
         </div>
         <p class="text-[11px] text-slate-500">※「反映する」を押すとスプレッドシート（マスタD2）へ即時保存されます。</p>
       </div>
@@ -300,6 +305,7 @@
     function setBusyState(flag) {
       isBusy = Boolean(flag);
       document.getElementById('savingBadge').classList.toggle('hidden', !isBusy);
+      document.getElementById('busyOverlay').classList.toggle('hidden', !isBusy);
       const copyBtn = document.getElementById('btnCopyPrevWeek');
       const clearBtn = document.getElementById('btnClearWeek');
       if (copyBtn) copyBtn.disabled = isBusy;
@@ -326,7 +332,6 @@
     function renderAnnouncementBanner() {
       const banner = document.getElementById('announcementBanner');
       const textEl = document.getElementById('announcementText');
-      const editBtn = document.getElementById('btnEditAnnouncementBanner');
       const text = String(appData.announcement || '').trim();
 
       if (text) {
@@ -336,14 +341,10 @@
         textEl.textContent = '';
         banner.classList.add('hidden');
       }
-
-      if (editBtn) {
-        editBtn.classList.toggle('hidden', !(isEditMode && CAN_EDIT_AUTH));
-      }
     }
 
     function openAnnouncementModal() {
-      if (!CAN_EDIT_AUTH) return;
+      if (!CAN_EDIT_AUTH || isBusy) return;
       document.getElementById('announcementInput').value = appData.announcement || '';
       document.getElementById('announcementModal').classList.remove('hidden');
       document.getElementById('announcementInput').focus();
@@ -366,7 +367,10 @@
       renderAnnouncementBanner();
 
       try {
-        await commitAction({ action: 'setAnnouncement', text }, { refreshOnError: true, revert: () => { appData.announcement = prev; renderAnnouncementBanner(); } });
+        await commitAction(
+          { action: 'setAnnouncement', text },
+          { refreshOnError: true, revert: () => { appData.announcement = prev; renderAnnouncementBanner(); } }
+        );
       } catch (err) {
         alert('お知らせの保存に失敗しました: ' + err.message);
       }
@@ -770,7 +774,7 @@
     }
 
     function openModal(dateStr, site) {
-      if (!CAN_EDIT_AUTH) return;
+      if (!CAN_EDIT_AUTH || isBusy) return;
       const item = findSchedule(dateStr, site);
       editingTarget = {
         date: dateStr,
@@ -957,7 +961,7 @@
     }
 
     function openSiteModal(oldName) {
-      if (!CAN_EDIT_AUTH) return;
+      if (!CAN_EDIT_AUTH || isBusy) return;
       if (oldName === '休み') return;
       editingOldSiteName = oldName || '';
       document.getElementById('siteModalTitle').textContent = editingOldSiteName ? '現場名の変更' : '新しい現場を追加';
@@ -1016,7 +1020,7 @@
     }
 
     function openMasterModal(category) {
-      if (!CAN_EDIT_AUTH) return;
+      if (!CAN_EDIT_AUTH || isBusy) return;
       addingMasterCategory = category;
       const isWorker = category === 'worker';
       document.getElementById('masterModalTitle').textContent = isWorker ? '新しい作業員を追加' : '新しい重機・車両を追加';
@@ -1053,7 +1057,7 @@
     }
 
     function openManageMasterModal(category) {
-      if (!CAN_EDIT_AUTH) return;
+      if (!CAN_EDIT_AUTH || isBusy) return;
       managingMasterCategory = category;
       const isWorker = category === 'worker';
       document.getElementById('manageMasterTitle').textContent = isWorker ? '作業員の名前変更・削除' : '重機・車両の名前変更・削除';
