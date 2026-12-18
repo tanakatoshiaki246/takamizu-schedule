@@ -80,9 +80,9 @@
     </div>
 
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
-      <span>【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。</span>
-      <button type="button" onclick="openAnnouncementModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
-        📢 お知らせ編集
+      <span id="editBannerText" class="break-words whitespace-pre-line">【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。</span>
+      <button type="button" onclick="openEditBannerModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
+        ✏️ 編集モード案内を編集
       </button>
     </div>
 
@@ -96,7 +96,31 @@
     <div id="cardView" class="hidden space-y-3"></div>
   </main>
 
-  <!-- お知らせ編集モーダル -->
+  <!-- 管理者編集モード中の案内文編集モーダル -->
+  <div id="editBannerModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <div class="text-sm font-bold">管理者編集モード中の案内を編集</div>
+        <button onclick="closeEditBannerModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">編集モード帯に表示する文言（スプレッドシートへ保存）</label>
+          <textarea id="editBannerInput" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-500">※「反映する」を押すとスプレッドシート（マスタE2）へ即時保存されます。</p>
+      </div>
+      <div class="bg-slate-50 px-4 py-3 border-t flex justify-between items-center gap-2">
+        <button type="button" onclick="resetEditBannerDefault()" class="text-xs text-slate-600 font-bold px-2.5 py-2 rounded hover:bg-slate-200">初期文言に戻す</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeEditBannerModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+          <button type="button" onclick="saveEditBannerModal()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 閲覧向けお知らせ編集モーダル -->
   <div id="announcementModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
@@ -229,12 +253,13 @@
 
   <script>
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
+    const DEFAULT_EDIT_BANNER = '【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。';
 
     const urlParams = new URLSearchParams(window.location.search);
     const adminParam = urlParams.get('admin') || '';
 
     let CAN_EDIT_AUTH = false;
-    let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
+    let appData = { sites: [], workers: [], machines: [], announcement: '', editBanner: '', schedules: [], updatedAt: '' };
     let isBusy = false;
 
     let currentMonday = getMonday(new Date());
@@ -249,9 +274,53 @@
     const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
 
     window.onload = () => {
+      renderEditBannerText();
       setView(currentView);
       loadData();
     };
+
+    function getEditBannerText() {
+      const text = String(appData.editBanner || '').trim();
+      return text || DEFAULT_EDIT_BANNER;
+    }
+
+    function renderEditBannerText() {
+      const el = document.getElementById('editBannerText');
+      if (el) el.textContent = getEditBannerText();
+    }
+
+    function openEditBannerModal() {
+      if (!CAN_EDIT_AUTH || isBusy) return;
+      document.getElementById('editBannerInput').value = getEditBannerText();
+      document.getElementById('editBannerModal').classList.remove('hidden');
+      document.getElementById('editBannerInput').focus();
+    }
+
+    function closeEditBannerModal() {
+      document.getElementById('editBannerModal').classList.add('hidden');
+    }
+
+    function resetEditBannerDefault() {
+      document.getElementById('editBannerInput').value = DEFAULT_EDIT_BANNER;
+    }
+
+    async function saveEditBannerModal() {
+      if (!CAN_EDIT_AUTH || isBusy) return;
+      const text = document.getElementById('editBannerInput').value.trim() || DEFAULT_EDIT_BANNER;
+      const prev = appData.editBanner;
+      appData.editBanner = text;
+      closeEditBannerModal();
+      renderEditBannerText();
+
+      try {
+        await commitAction(
+          { action: 'setEditBanner', text },
+          { refreshOnError: true, revert: () => { appData.editBanner = prev; renderEditBannerText(); } }
+        );
+      } catch (err) {
+        alert('編集モード案内の保存に失敗しました: ' + err.message);
+      }
+    }
 
     function getMonday(d) {
       const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -319,12 +388,14 @@
         workers: Array.isArray(res.workers) ? res.workers : [],
         machines: Array.isArray(res.machines) ? res.machines : [],
         announcement: String(res.announcement || '').trim(),
+        editBanner: String(res.editBanner || '').trim(),
         schedules: Array.isArray(res.schedules) ? res.schedules : [],
         updatedAt: res.updatedAt || ''
       };
       CAN_EDIT_AUTH = Boolean(res.isAdminAuth);
       renderAdminControls();
       renderAnnouncementBanner();
+      renderEditBannerText();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
     }
