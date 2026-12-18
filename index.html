@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>クラウド工事予定表</title>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://cdn.tailwindcss.com">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
@@ -258,6 +260,7 @@
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
     const DEFAULT_EDIT_BANNER = '【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。';
     const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
+    const LOCAL_CACHE_KEY = 'takamizu_last_app_data';
 
     const urlParams = new URLSearchParams(window.location.search);
     const adminParam = urlParams.get('admin') || '';
@@ -285,8 +288,42 @@
     window.onload = () => {
       renderEditBannerText();
       setView(currentView);
+      showCachedData();
       loadData();
     };
+
+    // 前回のデータをこの端末に保存し、次に開いたときすぐ表示する
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
+          sites: appData.sites,
+          workers: appData.workers,
+          machines: appData.machines,
+          announcement: appData.announcement,
+          schedules: appData.schedules,
+          updatedAt: appData.updatedAt
+        }));
+      } catch (_) {}
+    }
+
+    function showCachedData() {
+      try {
+        const raw = localStorage.getItem(LOCAL_CACHE_KEY);
+        if (!raw) return;
+        const c = JSON.parse(raw);
+        if (!c || !Array.isArray(c.sites) || !Array.isArray(c.schedules)) return;
+        appData = {
+          sites: c.sites,
+          workers: Array.isArray(c.workers) ? c.workers : [],
+          machines: Array.isArray(c.machines) ? c.machines : [],
+          announcement: String(c.announcement || '').trim(),
+          schedules: c.schedules,
+          updatedAt: c.updatedAt || ''
+        };
+        renderAnnouncementBanner();
+        renderAll();
+      } catch (_) {}
+    }
 
     function getEditBannerText() {
       try {
@@ -406,6 +443,7 @@
       renderAnnouncementBanner();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
+      saveLocalCache();
     }
 
     function renderAnnouncementBanner() {
@@ -532,14 +570,22 @@
     }
 
     // 予定・お知らせの保存：画面はロックせず、裏で順番に送信する
+    // サーバーは「保存できた」という短い返事だけを返す（全データの返送はしない）
     function queueSave(payloadObj) {
       pendingSaves++;
       refreshBusyUI();
       const task = saveQueue.then(async () => {
         try {
           const res = await postRaw(payloadObj);
-          // 最後の保存が終わったときだけ、サーバーの内容で画面を整える
-          if (pendingSaves === 1) applyServerData(res);
+          if (res && res.partial) {
+            // 画面はすでに最新の入力内容になっているので、保存時刻だけ更新する
+            appData.updatedAt = res.updatedAt || appData.updatedAt;
+            document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
+            saveLocalCache();
+          } else if (res && pendingSaves === 1) {
+            // 古いサーバープログラムが全データを返してきた場合
+            applyServerData(res);
+          }
         } catch (err) {
           needResync = true;
           throw err;
