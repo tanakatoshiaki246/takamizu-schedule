@@ -402,6 +402,17 @@
     function applyServerData(res) {
       if (!res || typeof res !== 'object') throw new Error('サーバー応答が不正です');
       if (res.error) throw new Error(res.error);
+
+      if (res.partial) {
+        CAN_EDIT_AUTH = true;
+        appData.updatedAt = res.updatedAt || appData.updatedAt;
+        renderAdminControls();
+        renderAnnouncementBanner();
+        document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
+        renderAll();
+        return;
+      }
+
       appData = {
         sites: Array.isArray(res.sites) ? res.sites : [],
         workers: Array.isArray(res.workers) ? res.workers : [],
