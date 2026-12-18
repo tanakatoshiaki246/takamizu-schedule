@@ -266,6 +266,11 @@
     let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
     let isBusy = false;
 
+    // 予定・お知らせの保存を裏で順番に処理するための仕組み
+    let pendingSaves = 0;
+    let saveQueue = Promise.resolve();
+    let needResync = false;
+
     let currentMonday = getMonday(new Date());
     let selectedWorker = 'ALL';
     let isEditMode = false;
@@ -371,10 +376,15 @@
       return normal;
     }
 
+    // 「反映中」表示の切り替え（画面ロックは isBusy のときだけ）
+    function refreshBusyUI() {
+      document.getElementById('savingBadge').classList.toggle('hidden', !(isBusy || pendingSaves > 0));
+      document.getElementById('busyOverlay').classList.toggle('hidden', !isBusy);
+    }
+
     function setBusyState(flag) {
       isBusy = Boolean(flag);
-      document.getElementById('savingBadge').classList.toggle('hidden', !isBusy);
-      document.getElementById('busyOverlay').classList.toggle('hidden', !isBusy);
+      refreshBusyUI();
       const copyBtn = document.getElementById('btnCopyPrevWeek');
       const clearBtn = document.getElementById('btnClearWeek');
       if (copyBtn) copyBtn.disabled = isBusy;
@@ -434,22 +444,15 @@
       document.getElementById('announcementInput').value = '';
     }
 
-    async function saveAnnouncementModal() {
+    function saveAnnouncementModal() {
       if (!CAN_EDIT_AUTH || isBusy) return;
       const text = document.getElementById('announcementInput').value.trim();
-      const prev = appData.announcement;
       appData.announcement = text;
       closeAnnouncementModal();
       renderAnnouncementBanner();
 
-      try {
-        await commitAction(
-          { action: 'setAnnouncement', text },
-          { refreshOnError: true, revert: () => { appData.announcement = prev; renderAnnouncementBanner(); } }
-        );
-      } catch (err) {
-        alert('お知らせの保存に失敗しました: ' + err.message);
-      }
+      queueSave({ action: 'setAnnouncement', text })
+        .catch(err => alert('お知らせの保存に失敗しました: ' + err.message));
     }
 
     function renderAdminControls() {
@@ -500,6 +503,8 @@
     }
 
     async function loadData() {
+      // 保存の途中で読み込むと、入力したばかりの内容が一時的に消えるため待つ
+      if (pendingSaves > 0) return;
       document.getElementById('updatedBadge').textContent = '更新中...';
       try {
         const endpoint = adminParam
@@ -514,17 +519,50 @@
       }
     }
 
+    // サーバーへ送信して結果を返すだけの処理
+    async function postRaw(payloadObj) {
+      const response = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
+      });
+      const res = await response.json();
+      if (res.error) throw new Error(res.error);
+      return res;
+    }
+
+    // 予定・お知らせの保存：画面はロックせず、裏で順番に送信する
+    function queueSave(payloadObj) {
+      pendingSaves++;
+      refreshBusyUI();
+      const task = saveQueue.then(async () => {
+        try {
+          const res = await postRaw(payloadObj);
+          // 最後の保存が終わったときだけ、サーバーの内容で画面を整える
+          if (pendingSaves === 1) applyServerData(res);
+        } catch (err) {
+          needResync = true;
+          throw err;
+        } finally {
+          pendingSaves--;
+          refreshBusyUI();
+          if (pendingSaves === 0 && needResync) {
+            needResync = false;
+            loadData();
+          }
+        }
+      });
+      saveQueue = task.catch(() => {});
+      return task;
+    }
+
+    // 現場・マスタの変更や週単位の操作：画面をロックして完了を待つ
     async function commitAction(payloadObj, opts = {}) {
       setBusyState(true);
       document.getElementById('updatedBadge').textContent = '反映中...';
       try {
-        const response = await fetch(GAS_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
-        });
-        const res = await response.json();
-        if (res.error) throw new Error(res.error);
+        await saveQueue;
+        const res = await postRaw(payloadObj);
         applyServerData(res);
         return res;
       } catch (err) {
@@ -930,7 +968,7 @@
       document.getElementById('editModal').classList.add('hidden');
     }
 
-    async function copyCurrentModalToNextDay() {
+    function copyCurrentModalToNextDay() {
       if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
       const nextDate = getNextDayISO(editingTarget.date);
       if (!nextDate) return;
@@ -973,7 +1011,6 @@
         note: copyNote
       };
 
-      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const existingIdx = appData.schedules.findIndex(s => s.date === nextDate && s.site === editingTarget.site);
       if (existingIdx >= 0) appData.schedules[existingIdx] = payload;
       else appData.schedules.push(payload);
@@ -981,14 +1018,11 @@
       closeModal();
       renderAll();
 
-      try {
-        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
-      } catch (err) {
-        alert('コピペの保存に失敗しました: ' + err.message);
-      }
+      queueSave({ action: 'saveSchedule', payload })
+        .catch(err => alert('コピペの保存に失敗しました: ' + err.message));
     }
 
-    async function saveModal() {
+    function saveModal() {
       if (!CAN_EDIT_AUTH || isBusy) return;
       const newWorkers = Array.from(new Set(editingTarget.workers || []));
       const newMachines = Array.from(new Set(editingTarget.machines || []));
@@ -1014,7 +1048,6 @@
         note: noteStr
       };
 
-      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const isEmpty = (!newWorkers.length && !newMachines.length && !noteStr);
       const existingIdx = appData.schedules.findIndex(s => s.date === payload.date && s.site === payload.site);
 
@@ -1029,11 +1062,8 @@
       closeModal();
       renderAll();
 
-      try {
-        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
-      } catch (err) {
-        alert('保存に失敗しました: ' + err.message);
-      }
+      queueSave({ action: 'saveSchedule', payload })
+        .catch(err => alert('保存に失敗しました: ' + err.message));
     }
 
     function openSiteModal(oldName) {
