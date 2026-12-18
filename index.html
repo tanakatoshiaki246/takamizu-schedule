@@ -105,10 +105,10 @@
       </div>
       <div class="p-4 space-y-3">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">編集モード帯に表示する文言（スプレッドシートへ保存）</label>
+          <label class="block text-xs font-bold text-slate-600 mb-1">編集モード帯に表示する文言（この端末に保存）</label>
           <textarea id="editBannerInput" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
         </div>
-        <p class="text-[11px] text-slate-500">※「反映する」を押すとスプレッドシート（マスタE2）へ即時保存されます。</p>
+        <p class="text-[11px] text-slate-500">※ 閲覧者向けお知らせ（マスタD2）には影響しません。</p>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-between items-center gap-2">
         <button type="button" onclick="resetEditBannerDefault()" class="text-xs text-slate-600 font-bold px-2.5 py-2 rounded hover:bg-slate-200">初期文言に戻す</button>
@@ -254,12 +254,13 @@
   <script>
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
     const DEFAULT_EDIT_BANNER = '【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。';
+    const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
 
     const urlParams = new URLSearchParams(window.location.search);
     const adminParam = urlParams.get('admin') || '';
 
     let CAN_EDIT_AUTH = false;
-    let appData = { sites: [], workers: [], machines: [], announcement: '', editBanner: '', schedules: [], updatedAt: '' };
+    let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
     let isBusy = false;
 
     let currentMonday = getMonday(new Date());
@@ -280,8 +281,12 @@
     };
 
     function getEditBannerText() {
-      const text = String(appData.editBanner || '').trim();
-      return text || DEFAULT_EDIT_BANNER;
+      try {
+        const saved = localStorage.getItem(EDIT_BANNER_STORAGE_KEY);
+        return (saved && saved.trim()) ? saved : DEFAULT_EDIT_BANNER;
+      } catch (_) {
+        return DEFAULT_EDIT_BANNER;
+      }
     }
 
     function renderEditBannerText() {
@@ -304,22 +309,14 @@
       document.getElementById('editBannerInput').value = DEFAULT_EDIT_BANNER;
     }
 
-    async function saveEditBannerModal() {
-      if (!CAN_EDIT_AUTH || isBusy) return;
+    function saveEditBannerModal() {
+      if (!CAN_EDIT_AUTH) return;
       const text = document.getElementById('editBannerInput').value.trim() || DEFAULT_EDIT_BANNER;
-      const prev = appData.editBanner;
-      appData.editBanner = text;
-      closeEditBannerModal();
-      renderEditBannerText();
-
       try {
-        await commitAction(
-          { action: 'setEditBanner', text },
-          { refreshOnError: true, revert: () => { appData.editBanner = prev; renderEditBannerText(); } }
-        );
-      } catch (err) {
-        alert('編集モード案内の保存に失敗しました: ' + err.message);
-      }
+        localStorage.setItem(EDIT_BANNER_STORAGE_KEY, text);
+      } catch (_) {}
+      renderEditBannerText();
+      closeEditBannerModal();
     }
 
     function getMonday(d) {
@@ -388,14 +385,12 @@
         workers: Array.isArray(res.workers) ? res.workers : [],
         machines: Array.isArray(res.machines) ? res.machines : [],
         announcement: String(res.announcement || '').trim(),
-        editBanner: String(res.editBanner || '').trim(),
         schedules: Array.isArray(res.schedules) ? res.schedules : [],
         updatedAt: res.updatedAt || ''
       };
       CAN_EDIT_AUTH = Boolean(res.isAdminAuth);
       renderAdminControls();
       renderAnnouncementBanner();
-      renderEditBannerText();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
     }
