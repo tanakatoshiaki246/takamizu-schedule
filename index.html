@@ -31,7 +31,7 @@
       </div>
 
       <div class="flex items-center gap-2 flex-wrap" id="headerActions">
-        <button onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded flex items-center gap-1">
+        <button type="button" onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded flex items-center gap-1">
           ↻ 最新化
         </button>
         <span id="roleBadge" class="text-[11px] bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1 rounded">
@@ -43,21 +43,21 @@
     <div class="bg-slate-800 border-t border-slate-700 px-3 py-2">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button onclick="changeWeek(-7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">◀ 前週</button>
-          <button onclick="goThisWeek()" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs">今週</button>
+          <button type="button" onclick="changeWeek(-7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">◀ 前週</button>
+          <button type="button" onclick="goThisWeek()" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs">今週</button>
           <span id="weekRangeLabel" class="font-bold text-sm px-2 text-amber-300">----/--/-- 〜 --/--</span>
-          <button onclick="changeWeek(7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">次週 ▶</button>
-          <button id="btnCopyPrevWeek" onclick="copyPreviousWeek()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded text-xs font-bold">
+          <button type="button" onclick="changeWeek(7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">次週 ▶</button>
+          <button type="button" id="btnCopyPrevWeek" onclick="copyPreviousWeek()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded text-xs font-bold">
             📋 前週をコピー
           </button>
-          <button id="btnClearWeek" onclick="clearCurrentWeekSchedules()" class="hidden bg-rose-700 hover:bg-rose-600 text-white px-2.5 py-1 rounded text-xs font-bold">
+          <button type="button" id="btnClearWeek" onclick="clearCurrentWeekSchedules()" class="hidden bg-rose-700 hover:bg-rose-600 text-white px-2.5 py-1 rounded text-xs font-bold">
             🗑️ この週を削除
           </button>
         </div>
 
         <div class="flex bg-slate-900 p-0.5 rounded text-xs">
-          <button id="btnViewTable" onclick="setView('table')" class="px-3 py-1 rounded font-bold bg-amber-500 text-slate-950">週間表</button>
-          <button id="btnViewCard" onclick="setView('card')" class="px-3 py-1 rounded font-bold text-slate-300">日別カード</button>
+          <button type="button" id="btnViewTable" onclick="setView('table')" class="px-3 py-1 rounded font-bold bg-amber-500 text-slate-950">週間表</button>
+          <button type="button" id="btnViewCard" onclick="setView('card')" class="px-3 py-1 rounded font-bold text-slate-300">日別カード</button>
         </div>
       </div>
     </div>
@@ -104,7 +104,7 @@
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
         <div class="text-sm font-bold">管理者編集モード中の案内を編集</div>
-        <button onclick="closeEditBannerModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+        <button type="button" onclick="closeEditBannerModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
       <div class="p-4 space-y-3">
         <div>
@@ -128,7 +128,7 @@
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
         <div class="text-sm font-bold">閲覧向けお知らせの編集</div>
-        <button onclick="closeAnnouncementModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+        <button type="button" onclick="closeAnnouncementModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
       <div class="p-4 space-y-3">
         <div>
@@ -155,7 +155,7 @@
           <div id="modalDateText" class="text-xs text-amber-400 font-bold"></div>
           <div id="modalSiteText" class="text-base font-bold"></div>
         </div>
-        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+        <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
 
       <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
@@ -199,7 +199,7 @@
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
         <div id="siteModalTitle" class="text-sm font-bold">現場名の編集</div>
-        <button onclick="closeSiteModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+        <button type="button" onclick="closeSiteModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
       <div class="p-4 space-y-3">
         <div>
@@ -210,8 +210,8 @@
         <p id="siteRenameHint" class="text-[11px] text-slate-500 hidden">※過去の予定データに登録されている同じ現場名も一括で書き換わります。</p>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
-        <button onclick="closeSiteModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
-        <button id="saveSiteBtn" onclick="saveSiteModal()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">反映する</button>
+        <button type="button" onclick="closeSiteModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+        <button id="saveSiteBtn" type="button" onclick="saveSiteModal()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">反映する</button>
       </div>
     </div>
   </div>
@@ -221,7 +221,7 @@
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
         <div id="masterModalTitle" class="text-sm font-bold">マスタ追加</div>
-        <button onclick="closeMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+        <button type="button" onclick="closeMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
       <div class="p-4 space-y-3">
         <div>
@@ -231,8 +231,8 @@
         <p id="masterAddHint" class="text-[11px] text-slate-500"></p>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
-        <button onclick="closeMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
-        <button id="saveMasterBtn" onclick="saveMasterModal()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow">反映する</button>
+        <button type="button" onclick="closeMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+        <button id="saveMasterBtn" type="button" onclick="saveMasterModal()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow">反映する</button>
       </div>
     </div>
   </div>
@@ -242,14 +242,14 @@
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
         <div id="manageMasterTitle" class="text-sm font-bold">マスタ管理</div>
-        <button onclick="closeManageMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+        <button type="button" onclick="closeManageMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
       </div>
       <div class="p-4 space-y-3 max-h-[65vh] overflow-y-auto">
         <p class="text-[11px] text-slate-500">変更内容はスプレッドシートへ即時反映されます。</p>
         <div id="manageMasterList" class="space-y-1.5"></div>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end">
-        <button onclick="closeManageMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">閉じる</button>
+        <button type="button" onclick="closeManageMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">閉じる</button>
       </div>
     </div>
   </div>
@@ -265,6 +265,7 @@
     let CAN_EDIT_AUTH = false;
     let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
     let isBusy = false;
+    let requestSeq = 0;
 
     let currentMonday = getMonday(new Date());
     let selectedWorker = 'ALL';
@@ -282,6 +283,23 @@
       setView(currentView);
       loadData();
     };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return String(str ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r/g, '\\r')
+        .replace(/\n/g, '\\n');
+    }
 
     function getEditBannerText() {
       try {
@@ -382,6 +400,7 @@
     }
 
     function applyServerData(res) {
+      if (!res || typeof res !== 'object') throw new Error('サーバー応答が不正です');
       if (res.error) throw new Error(res.error);
       appData = {
         sites: Array.isArray(res.sites) ? res.sites : [],
@@ -396,6 +415,18 @@
       renderAnnouncementBanner();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
+    }
+
+    async function parseJsonResponse(response) {
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const text = await response.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        throw new Error('JSON以外の応答が返されました');
+      }
     }
 
     function renderAnnouncementBanner() {
@@ -474,13 +505,13 @@
         group.id = 'adminControlsGroup';
         group.className = 'flex items-center gap-1.5 flex-wrap';
         group.innerHTML = `
-          <button onclick="openSiteModal('')" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1.5 rounded">
+          <button type="button" onclick="openSiteModal('')" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1.5 rounded">
             ＋ 現場追加
           </button>
-          <button onclick="openMasterModal('worker')" class="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1.5 rounded">
+          <button type="button" onclick="openMasterModal('worker')" class="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1.5 rounded">
             ＋ 作業員追加
           </button>
-          <button onclick="openMasterModal('machine')" class="text-xs bg-sky-600 hover:bg-sky-500 text-white font-bold px-2.5 py-1.5 rounded">
+          <button type="button" onclick="openMasterModal('machine')" class="text-xs bg-sky-600 hover:bg-sky-500 text-white font-bold px-2.5 py-1.5 rounded">
             ＋ 重機・車両追加
           </button>
           <label class="flex items-center gap-1.5 bg-slate-800 border border-amber-500/60 px-2.5 py-1 rounded cursor-pointer select-none">
@@ -500,21 +531,25 @@
     }
 
     async function loadData() {
+      const seq = ++requestSeq;
       document.getElementById('updatedBadge').textContent = '更新中...';
       try {
         const endpoint = adminParam
           ? `${GAS_API_URL}?admin=${encodeURIComponent(adminParam)}&_=${Date.now()}`
           : `${GAS_API_URL}?_=${Date.now()}`;
         const response = await fetch(endpoint, { method: 'GET' });
-        const res = await response.json();
+        const res = await parseJsonResponse(response);
+        if (seq !== requestSeq) return;
         applyServerData(res);
       } catch (err) {
+        if (seq !== requestSeq) return;
         document.getElementById('updatedBadge').textContent = '読込エラー';
         alert('データの読み込みに失敗しました: ' + err.message);
       }
     }
 
     async function commitAction(payloadObj, opts = {}) {
+      const seq = ++requestSeq;
       setBusyState(true);
       document.getElementById('updatedBadge').textContent = '反映中...';
       try {
@@ -523,9 +558,11 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
         });
-        const res = await response.json();
+        const res = await parseJsonResponse(response);
         if (res.error) throw new Error(res.error);
-        applyServerData(res);
+        if (seq === requestSeq) {
+          applyServerData(res);
+        }
         return res;
       } catch (err) {
         if (typeof opts.revert === 'function') opts.revert();
@@ -535,6 +572,7 @@
         throw err;
       } finally {
         setBusyState(false);
+        renderAll();
       }
     }
 
@@ -630,6 +668,9 @@
     }
 
     function renderAll() {
+      const tableWrap = document.getElementById('tableView');
+      const prevScrollLeft = tableWrap ? tableWrap.scrollLeft : 0;
+
       const weekDates = getWeekDates();
       const start = weekDates[0];
       const end = weekDates[6];
@@ -639,17 +680,19 @@
       renderWorkerFilter();
       renderTable(weekDates);
       renderCards(weekDates);
+
+      if (tableWrap) tableWrap.scrollLeft = prevScrollLeft;
     }
 
     function renderWorkerFilter() {
       const bar = document.getElementById('workerFilterBar');
       let html = `<span class="text-xs font-bold text-slate-500 shrink-0 mr-1">絞り込み:</span>`;
       const allActive = selectedWorker === 'ALL';
-      html += `<button onclick="selectWorkerFilter('ALL')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${allActive ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700 border-slate-300'}">全員表示</button>`;
+      html += `<button type="button" onclick="selectWorkerFilter('ALL')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${allActive ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700 border-slate-300'}">全員表示</button>`;
 
       appData.workers.forEach(w => {
         const active = selectedWorker === w;
-        html += `<button onclick="selectWorkerFilter('${escapeAttr(w)}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">${w}</button>`;
+        html += `<button type="button" onclick="selectWorkerFilter('${escapeAttr(w)}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">${escapeHtml(w)}</button>`;
       });
       bar.innerHTML = html;
     }
@@ -670,10 +713,6 @@
       };
     }
 
-    function escapeAttr(str) {
-      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    }
-
     function renderSiteMoveAndEditButtons(site, index, normalCount) {
       if (!isEditMode || !CAN_EDIT_AUTH || site === '休み') return '';
       const canUp = index > 0 && !isBusy;
@@ -682,14 +721,14 @@
       return `<div class="flex items-center gap-0.5 shrink-0">
         <button type="button" ${canUp ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" title="上へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canUp ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↑</button>
         <button type="button" ${canDown ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" title="下へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canDown ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↓</button>
-        <button type="button" onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold ml-0.5">名前変更</button>
-        <button type="button" onclick="deleteSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold">削除</button>
+        <button type="button" ${isBusy ? 'disabled' : ''} onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold ml-0.5 disabled:opacity-40">名前変更</button>
+        <button type="button" ${isBusy ? 'disabled' : ''} onclick="deleteSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold disabled:opacity-40">削除</button>
       </div>`;
     }
 
     function renderTable(weekDates) {
       const todayISO = formatDateISO(new Date());
-      let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-56 sticky left-0 z-10">工事名・現場</th>`;
+      let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-56 sticky left-0 z-20">工事名・現場</th>`;
       weekDates.forEach(d => {
         const iso = formatDateISO(d);
         const dow = d.getDay();
@@ -718,7 +757,7 @@
         tbody += `<tr class="${rowBg} hover:bg-slate-50">
           <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800'}">
             <div class="flex items-center justify-between gap-1">
-              <span class="break-words">${site}</span>
+              <span class="break-words">${escapeHtml(site)}</span>
               ${siteActions}
             </div>
           </td>`;
@@ -736,19 +775,19 @@
             cellHtml += `<div class="flex flex-wrap gap-1 mb-1">`;
             item.workers.forEach(w => {
               const highlight = (selectedWorker === w) ? 'bg-amber-400 text-slate-950 font-extrabold ring-1 ring-amber-600' : (isHolidayRow ? 'bg-rose-200 text-rose-900' : 'bg-slate-200 text-slate-800');
-              cellHtml += `<span class="${highlight} px-1.5 py-0.5 rounded text-xs font-medium">${w}</span>`;
+              cellHtml += `<span class="${highlight} px-1.5 py-0.5 rounded text-xs font-medium">${escapeHtml(w)}</span>`;
             });
             cellHtml += `</div>`;
           }
           if (item.machines.length > 0) {
             cellHtml += `<div class="flex flex-wrap gap-1 mb-0.5">`;
             item.machines.forEach(m => {
-              cellHtml += `<span class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded">🚜 ${m}</span>`;
+              cellHtml += `<span class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded">🚜 ${escapeHtml(m)}</span>`;
             });
             cellHtml += `</div>`;
           }
           if (item.note) {
-            cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5">${item.note}</div>`;
+            cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5">${escapeHtml(item.note)}</div>`;
           }
 
           tbody += `<td ${clickAttr} class="p-2 border border-slate-300 align-top ${dimClass} ${editClass}">${cellHtml}</td>`;
@@ -756,13 +795,13 @@
         tbody += `</tr>`;
       });
 
-      tbody += `<tr class="bg-slate-100"><td class="p-2 text-xs font-bold text-slate-500 border border-slate-300 sticky left-0 bg-slate-100">未配置</td>`;
+      tbody += `<tr class="bg-slate-100"><td class="p-2 text-xs font-bold text-slate-500 border border-slate-300 sticky left-0 z-10 bg-slate-100">未配置</td>`;
       weekDates.forEach(d => {
         const iso = formatDateISO(d);
         const assigned = new Set();
         appData.schedules.filter(s => s.date === iso).forEach(s => s.workers.forEach(w => assigned.add(w)));
         const unassigned = appData.workers.filter(w => !assigned.has(w));
-        tbody += `<td class="p-1.5 border border-slate-300 align-top text-[11px] text-slate-500">${unassigned.join('・')}</td>`;
+        tbody += `<td class="p-1.5 border border-slate-300 align-top text-[11px] text-slate-500">${escapeHtml(unassigned.join('・'))}</td>`;
       });
       tbody += `</tr>`;
 
@@ -810,17 +849,17 @@
 
           html += `<div ${clickAttr} class="p-3 ${editStyle}">
             <div class="flex justify-between items-center mb-1 gap-2">
-              <span class="font-bold text-sm ${site === '休み' ? 'text-rose-700' : 'text-slate-900'}">${site}</span>
+              <span class="font-bold text-sm ${site === '休み' ? 'text-rose-700' : 'text-slate-900'}">${escapeHtml(site)}</span>
               <div class="flex items-center gap-2">
                 ${cardMoveBtns}
                 ${(isEditMode && CAN_EDIT_AUTH) ? '<span class="text-[11px] text-amber-600 font-bold">編集 ＞</span>' : ''}
               </div>
             </div>
             <div class="flex flex-wrap gap-1.5 mb-1">
-              ${item.workers.map(w => `<span class="px-2 py-0.5 rounded text-xs font-bold ${selectedWorker === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-800'}">${w}</span>`).join('')}
+              ${item.workers.map(w => `<span class="px-2 py-0.5 rounded text-xs font-bold ${selectedWorker === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-800'}">${escapeHtml(w)}</span>`).join('')}
             </div>
-            ${item.machines.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1">${item.machines.map(m => `<span class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded">🚜 ${m}</span>`).join('')}</div>` : ''}
-            ${item.note ? `<div class="text-xs text-slate-600 mt-1">📝 ${item.note}</div>` : ''}
+            ${item.machines.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1">${item.machines.map(m => `<span class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded">🚜 ${escapeHtml(m)}</span>`).join('')}</div>` : ''}
+            ${item.note ? `<div class="text-xs text-slate-600 mt-1">📝 ${escapeHtml(item.note)}</div>` : ''}
           </div>`;
         });
 
@@ -877,10 +916,10 @@
         const busySite = workerMap[w];
 
         if (busySite && !active) {
-          return `<button type="button" disabled title="${busySite}に配置済み" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">${w}<span class="text-[10px] ml-1 no-underline inline-block">(${busySite})</span></button>`;
+          return `<button type="button" disabled title="${escapeHtml(busySite)}に配置済み" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">${escapeHtml(w)}<span class="text-[10px] ml-1 no-underline inline-block">(${escapeHtml(busySite)})</span></button>`;
         }
 
-        return `<button type="button" onclick="toggleModalWorker('${escapeAttr(w)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'}">${w}</button>`;
+        return `<button type="button" onclick="toggleModalWorker('${escapeAttr(w)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'}">${escapeHtml(w)}</button>`;
       }).join('');
     }
 
@@ -898,10 +937,10 @@
         const busySite = machineMap[m];
 
         if (busySite && !active) {
-          return `<button type="button" disabled title="${busySite}で使用中" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">🚜 ${m}<span class="text-[10px] ml-1 no-underline inline-block">(${busySite})</span></button>`;
+          return `<button type="button" disabled title="${escapeHtml(busySite)}で使用中" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">🚜 ${escapeHtml(m)}<span class="text-[10px] ml-1 no-underline inline-block">(${escapeHtml(busySite)})</span></button>`;
         }
 
-        return `<button type="button" onclick="toggleModalMachine('${escapeAttr(m)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-sky-600 text-white border-sky-700' : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'}">🚜 ${m}</button>`;
+        return `<button type="button" onclick="toggleModalMachine('${escapeAttr(m)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-sky-600 text-white border-sky-700' : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'}">🚜 ${escapeHtml(m)}</button>`;
       }).join('');
     }
 
@@ -1088,8 +1127,24 @@
 
     async function moveSite(siteName, direction) {
       if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
+      const prevSites = [...appData.sites];
+      const ordered = getOrderedSites();
+      const hasHoliday = ordered[ordered.length - 1] === '休み';
+      const normal = hasHoliday ? ordered.slice(0, -1) : [...ordered];
+      const idx = normal.indexOf(siteName);
+      if (idx < 0) return;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= normal.length) return;
+
+      [normal[idx], normal[targetIdx]] = [normal[targetIdx], normal[idx]];
+      appData.sites = hasHoliday ? [...normal, '休み'] : normal;
+      renderAll();
+
       try {
-        await commitAction({ action: 'moveSite', siteName, direction }, { refreshOnError: true });
+        await commitAction(
+          { action: 'moveSite', siteName, direction },
+          { refreshOnError: true, revert: () => { appData.sites = prevSites; renderAll(); } }
+        );
       } catch (err) {
         alert('並び替えに失敗しました: ' + err.message);
       }
@@ -1156,7 +1211,7 @@
 
       box.innerHTML = list.map(item => `
         <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-          <span class="text-xs font-bold text-slate-800 break-all">${item}</span>
+          <span class="text-xs font-bold text-slate-800 break-all">${escapeHtml(item)}</span>
           <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" onclick="promptRenameMasterItem('${escapeAttr(item)}')" class="text-[11px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-2 py-1 rounded font-bold">名前変更</button>
             <button type="button" onclick="confirmDeleteMasterItem('${escapeAttr(item)}')" class="text-[11px] bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-2 py-1 rounded font-bold">削除</button>
