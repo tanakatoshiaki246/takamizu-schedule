@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>クラウド工事予定表</title>
-  <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://cdn.tailwindcss.com">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
@@ -260,7 +258,6 @@
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
     const DEFAULT_EDIT_BANNER = '【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。';
     const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
-    const LOCAL_CACHE_KEY = 'takamizu_last_app_data';
 
     const urlParams = new URLSearchParams(window.location.search);
     const adminParam = urlParams.get('admin') || '';
@@ -268,11 +265,6 @@
     let CAN_EDIT_AUTH = false;
     let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
     let isBusy = false;
-
-    // 予定・お知らせの保存を裏で順番に処理するための仕組み
-    let pendingSaves = 0;
-    let saveQueue = Promise.resolve();
-    let needResync = false;
 
     let currentMonday = getMonday(new Date());
     let selectedWorker = 'ALL';
@@ -288,42 +280,8 @@
     window.onload = () => {
       renderEditBannerText();
       setView(currentView);
-      showCachedData();
       loadData();
     };
-
-    // 前回のデータをこの端末に保存し、次に開いたときすぐ表示する
-    function saveLocalCache() {
-      try {
-        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
-          sites: appData.sites,
-          workers: appData.workers,
-          machines: appData.machines,
-          announcement: appData.announcement,
-          schedules: appData.schedules,
-          updatedAt: appData.updatedAt
-        }));
-      } catch (_) {}
-    }
-
-    function showCachedData() {
-      try {
-        const raw = localStorage.getItem(LOCAL_CACHE_KEY);
-        if (!raw) return;
-        const c = JSON.parse(raw);
-        if (!c || !Array.isArray(c.sites) || !Array.isArray(c.schedules)) return;
-        appData = {
-          sites: c.sites,
-          workers: Array.isArray(c.workers) ? c.workers : [],
-          machines: Array.isArray(c.machines) ? c.machines : [],
-          announcement: String(c.announcement || '').trim(),
-          schedules: c.schedules,
-          updatedAt: c.updatedAt || ''
-        };
-        renderAnnouncementBanner();
-        renderAll();
-      } catch (_) {}
-    }
 
     function getEditBannerText() {
       try {
@@ -413,15 +371,10 @@
       return normal;
     }
 
-    // 「反映中」表示の切り替え（画面ロックは isBusy のときだけ）
-    function refreshBusyUI() {
-      document.getElementById('savingBadge').classList.toggle('hidden', !(isBusy || pendingSaves > 0));
-      document.getElementById('busyOverlay').classList.toggle('hidden', !isBusy);
-    }
-
     function setBusyState(flag) {
       isBusy = Boolean(flag);
-      refreshBusyUI();
+      document.getElementById('savingBadge').classList.toggle('hidden', !isBusy);
+      document.getElementById('busyOverlay').classList.toggle('hidden', !isBusy);
       const copyBtn = document.getElementById('btnCopyPrevWeek');
       const clearBtn = document.getElementById('btnClearWeek');
       if (copyBtn) copyBtn.disabled = isBusy;
@@ -443,7 +396,6 @@
       renderAnnouncementBanner();
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
       renderAll();
-      saveLocalCache();
     }
 
     function renderAnnouncementBanner() {
@@ -482,15 +434,22 @@
       document.getElementById('announcementInput').value = '';
     }
 
-    function saveAnnouncementModal() {
+    async function saveAnnouncementModal() {
       if (!CAN_EDIT_AUTH || isBusy) return;
       const text = document.getElementById('announcementInput').value.trim();
+      const prev = appData.announcement;
       appData.announcement = text;
       closeAnnouncementModal();
       renderAnnouncementBanner();
 
-      queueSave({ action: 'setAnnouncement', text })
-        .catch(err => alert('お知らせの保存に失敗しました: ' + err.message));
+      try {
+        await commitAction(
+          { action: 'setAnnouncement', text },
+          { refreshOnError: true, revert: () => { appData.announcement = prev; renderAnnouncementBanner(); } }
+        );
+      } catch (err) {
+        alert('お知らせの保存に失敗しました: ' + err.message);
+      }
     }
 
     function renderAdminControls() {
@@ -541,8 +500,6 @@
     }
 
     async function loadData() {
-      // 保存の途中で読み込むと、入力したばかりの内容が一時的に消えるため待つ
-      if (pendingSaves > 0) return;
       document.getElementById('updatedBadge').textContent = '更新中...';
       try {
         const endpoint = adminParam
@@ -557,58 +514,17 @@
       }
     }
 
-    // サーバーへ送信して結果を返すだけの処理
-    async function postRaw(payloadObj) {
-      const response = await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
-      });
-      const res = await response.json();
-      if (res.error) throw new Error(res.error);
-      return res;
-    }
-
-    // 予定・お知らせの保存：画面はロックせず、裏で順番に送信する
-    // サーバーは「保存できた」という短い返事だけを返す（全データの返送はしない）
-    function queueSave(payloadObj) {
-      pendingSaves++;
-      refreshBusyUI();
-      const task = saveQueue.then(async () => {
-        try {
-          const res = await postRaw(payloadObj);
-          if (res && res.partial) {
-            // 画面はすでに最新の入力内容になっているので、保存時刻だけ更新する
-            appData.updatedAt = res.updatedAt || appData.updatedAt;
-            document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
-            saveLocalCache();
-          } else if (res && pendingSaves === 1) {
-            // 古いサーバープログラムが全データを返してきた場合
-            applyServerData(res);
-          }
-        } catch (err) {
-          needResync = true;
-          throw err;
-        } finally {
-          pendingSaves--;
-          refreshBusyUI();
-          if (pendingSaves === 0 && needResync) {
-            needResync = false;
-            loadData();
-          }
-        }
-      });
-      saveQueue = task.catch(() => {});
-      return task;
-    }
-
-    // 現場・マスタの変更や週単位の操作：画面をロックして完了を待つ
     async function commitAction(payloadObj, opts = {}) {
       setBusyState(true);
       document.getElementById('updatedBadge').textContent = '反映中...';
       try {
-        await saveQueue;
-        const res = await postRaw(payloadObj);
+        const response = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
+        });
+        const res = await response.json();
+        if (res.error) throw new Error(res.error);
         applyServerData(res);
         return res;
       } catch (err) {
@@ -1014,7 +930,7 @@
       document.getElementById('editModal').classList.add('hidden');
     }
 
-    function copyCurrentModalToNextDay() {
+    async function copyCurrentModalToNextDay() {
       if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
       const nextDate = getNextDayISO(editingTarget.date);
       if (!nextDate) return;
@@ -1057,6 +973,7 @@
         note: copyNote
       };
 
+      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const existingIdx = appData.schedules.findIndex(s => s.date === nextDate && s.site === editingTarget.site);
       if (existingIdx >= 0) appData.schedules[existingIdx] = payload;
       else appData.schedules.push(payload);
@@ -1064,11 +981,14 @@
       closeModal();
       renderAll();
 
-      queueSave({ action: 'saveSchedule', payload })
-        .catch(err => alert('コピペの保存に失敗しました: ' + err.message));
+      try {
+        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
+      } catch (err) {
+        alert('コピペの保存に失敗しました: ' + err.message);
+      }
     }
 
-    function saveModal() {
+    async function saveModal() {
       if (!CAN_EDIT_AUTH || isBusy) return;
       const newWorkers = Array.from(new Set(editingTarget.workers || []));
       const newMachines = Array.from(new Set(editingTarget.machines || []));
@@ -1094,6 +1014,7 @@
         note: noteStr
       };
 
+      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const isEmpty = (!newWorkers.length && !newMachines.length && !noteStr);
       const existingIdx = appData.schedules.findIndex(s => s.date === payload.date && s.site === payload.site);
 
@@ -1108,8 +1029,11 @@
       closeModal();
       renderAll();
 
-      queueSave({ action: 'saveSchedule', payload })
-        .catch(err => alert('保存に失敗しました: ' + err.message));
+      try {
+        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
+      } catch (err) {
+        alert('保存に失敗しました: ' + err.message);
+      }
     }
 
     function openSiteModal(oldName) {
