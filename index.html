@@ -291,12 +291,14 @@
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
     const DEFAULT_EDIT_BANNER = '【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。';
     const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
+    const MAX_UNDO_HISTORY = 5;
 
     const urlParams = new URLSearchParams(window.location.search);
     const adminParam = urlParams.get('admin') || '';
 
     let CAN_EDIT_AUTH = false;
     let appData = { sites: [], archivedSites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
+    let undoStack = [];
     let isBusy = false;
     let requestSeq = 0;
 
@@ -318,6 +320,59 @@
       setView(currentView);
       loadData();
     };
+
+    function cloneAppDataSnapshot(dataObj) {
+      return {
+        sites: [...(dataObj.sites || [])],
+        archivedSites: [...(dataObj.archivedSites || [])],
+        workers: [...(dataObj.workers || [])],
+        machines: [...(dataObj.machines || [])],
+        announcement: String(dataObj.announcement || ''),
+        schedules: JSON.parse(JSON.stringify(dataObj.schedules || []))
+      };
+    }
+
+    function pushUndoSnapshot(snapshot) {
+      undoStack.push(snapshot);
+      if (undoStack.length > MAX_UNDO_HISTORY) {
+        undoStack.shift();
+      }
+      renderUndoButtonState();
+    }
+
+    function renderUndoButtonState() {
+      const btn = document.getElementById('btnUndoAction');
+      if (!btn) return;
+      const count = undoStack.length;
+      const canUndo = CAN_EDIT_AUTH && isEditMode && count > 0 && !isBusy;
+      btn.disabled = !canUndo;
+      btn.textContent = count > 0 ? `↩ 戻る(${count})` : '↩ 戻る';
+      btn.className = canUndo
+        ? 'text-xs bg-slate-700 hover:bg-slate-600 text-amber-200 border border-amber-400/60 font-bold px-2.5 py-1.5 rounded'
+        : 'text-xs bg-slate-800 text-slate-500 border border-slate-700 font-bold px-2.5 py-1.5 rounded cursor-not-allowed';
+    }
+
+    async function undoLastAction() {
+      if (!CAN_EDIT_AUTH || !isEditMode || isBusy || undoStack.length === 0) return;
+      const snapshot = undoStack.pop();
+      renderUndoButtonState();
+
+      try {
+        await commitAction(
+          { action: 'restoreSnapshot', snapshot },
+          {
+            skipUndo: true,
+            refreshOnError: true,
+            revert: () => {
+              undoStack.push(snapshot);
+              renderUndoButtonState();
+            }
+          }
+        );
+      } catch (err) {
+        alert('元に戻す処理に失敗しました: ' + err.message);
+      }
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -457,6 +512,7 @@
       const clearBtn = document.getElementById('btnClearWeek');
       if (copyBtn) copyBtn.disabled = isBusy;
       if (clearBtn) clearBtn.disabled = isBusy;
+      renderUndoButtonState();
     }
 
     function applyServerData(res) {
@@ -539,6 +595,7 @@
 
     async function saveAnnouncementModal() {
       if (!CAN_EDIT_AUTH || isBusy) return;
+      const beforeSnap = cloneAppDataSnapshot(appData);
       const text = document.getElementById('announcementInput').value.trim();
       const prev = appData.announcement;
       appData.announcement = text;
@@ -548,7 +605,11 @@
       try {
         await commitAction(
           { action: 'setAnnouncement', text },
-          { refreshOnError: true, revert: () => { appData.announcement = prev; renderAnnouncementBanner(); } }
+          {
+            beforeSnapshot: beforeSnap,
+            refreshOnError: true,
+            revert: () => { appData.announcement = prev; renderAnnouncementBanner(); }
+          }
         );
       } catch (err) {
         alert('お知らせの保存に失敗しました: ' + err.message);
@@ -577,6 +638,9 @@
         group.id = 'adminControlsGroup';
         group.className = 'flex items-center gap-1.5 flex-wrap';
         group.innerHTML = `
+          <button type="button" id="btnUndoAction" onclick="undoLastAction()" class="text-xs px-2.5 py-1.5 rounded font-bold">
+            ↩ 戻る
+          </button>
           <button type="button" onclick="openSiteModal('')" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1.5 rounded">
             ＋ 現場追加
           </button>
@@ -592,8 +656,10 @@
           </label>
         `;
         actions.appendChild(group);
+        renderUndoButtonState();
       } else {
         isEditMode = false;
+        undoStack = [];
         if (copyBtn) copyBtn.classList.add('hidden');
         if (clearBtn) clearBtn.classList.add('hidden');
         document.getElementById('editBanner').classList.add('hidden');
@@ -621,6 +687,10 @@
     }
 
     async function commitAction(payloadObj, opts = {}) {
+      const snapshotBefore = opts.skipUndo
+        ? null
+        : (opts.beforeSnapshot || cloneAppDataSnapshot(appData));
+
       const seq = ++requestSeq;
       setBusyState(true);
       document.getElementById('updatedBadge').textContent = '反映中...';
@@ -632,6 +702,9 @@
         });
         const res = await parseJsonResponse(response);
         if (res.error) throw new Error(res.error);
+        if (snapshotBefore) {
+          pushUndoSnapshot(snapshotBefore);
+        }
         if (seq === requestSeq) {
           applyServerData(res);
         }
@@ -1103,6 +1176,7 @@
         note: copyNote
       };
 
+      const beforeSnap = cloneAppDataSnapshot(appData);
       const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const existingIdx = appData.schedules.findIndex(s => s.date === nextDate && s.site === editingTarget.site);
       if (existingIdx >= 0) appData.schedules[existingIdx] = payload;
@@ -1112,7 +1186,14 @@
       renderAll();
 
       try {
-        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
+        await commitAction(
+          { action: 'saveSchedule', payload },
+          {
+            beforeSnapshot: beforeSnap,
+            refreshOnError: true,
+            revert: () => { appData.schedules = prevSchedules; renderAll(); }
+          }
+        );
       } catch (err) {
         alert('コピペの保存に失敗しました: ' + err.message);
       }
@@ -1144,6 +1225,7 @@
         note: noteStr
       };
 
+      const beforeSnap = cloneAppDataSnapshot(appData);
       const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
       const isEmpty = (!newWorkers.length && !newMachines.length && !noteStr);
       const existingIdx = appData.schedules.findIndex(s => s.date === payload.date && s.site === payload.site);
@@ -1160,7 +1242,14 @@
       renderAll();
 
       try {
-        await commitAction({ action: 'saveSchedule', payload }, { refreshOnError: true, revert: () => { appData.schedules = prevSchedules; renderAll(); } });
+        await commitAction(
+          { action: 'saveSchedule', payload },
+          {
+            beforeSnapshot: beforeSnap,
+            refreshOnError: true,
+            revert: () => { appData.schedules = prevSchedules; renderAll(); }
+          }
+        );
       } catch (err) {
         alert('保存に失敗しました: ' + err.message);
       }
@@ -1253,6 +1342,7 @@
 
     async function moveSite(siteName, direction) {
       if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
+      const beforeSnap = cloneAppDataSnapshot(appData);
       const prevSites = [...appData.sites];
       const ordered = getOrderedSites();
       const hasHoliday = ordered[ordered.length - 1] === '休み';
@@ -1269,7 +1359,11 @@
       try {
         await commitAction(
           { action: 'moveSite', siteName, direction },
-          { refreshOnError: true, revert: () => { appData.sites = prevSites; renderAll(); } }
+          {
+            beforeSnapshot: beforeSnap,
+            refreshOnError: true,
+            revert: () => { appData.sites = prevSites; renderAll(); }
+          }
         );
       } catch (err) {
         alert('並び替えに失敗しました: ' + err.message);
