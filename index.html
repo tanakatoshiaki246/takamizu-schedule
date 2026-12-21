@@ -55,9 +55,15 @@
           </button>
         </div>
 
-        <div class="flex bg-slate-900 p-0.5 rounded text-xs">
-          <button type="button" id="btnViewTable" onclick="setView('table')" class="px-3 py-1 rounded font-bold bg-amber-500 text-slate-950">週間表</button>
-          <button type="button" id="btnViewCard" onclick="setView('card')" class="px-3 py-1 rounded font-bold text-slate-300">日別カード</button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="flex items-center gap-1.5 bg-slate-900 border border-slate-600 px-2.5 py-1 rounded cursor-pointer select-none">
+            <input type="checkbox" id="showArchivedToggle" onchange="toggleShowArchived()" class="accent-amber-500 w-3.5 h-3.5">
+            <span class="text-[11px] font-bold text-slate-200">完了現場も表示</span>
+          </label>
+          <div class="flex bg-slate-900 p-0.5 rounded text-xs">
+            <button type="button" id="btnViewTable" onclick="setView('table')" class="px-3 py-1 rounded font-bold bg-amber-500 text-slate-950">週間表</button>
+            <button type="button" id="btnViewCard" onclick="setView('card')" class="px-3 py-1 rounded font-bold text-slate-300">日別カード</button>
+          </div>
         </div>
       </div>
     </div>
@@ -98,6 +104,33 @@
 
     <div id="cardView" class="hidden space-y-3"></div>
   </main>
+
+  <!-- 現場の完了／削除 選択モーダル -->
+  <div id="siteActionModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+        <div class="text-sm font-bold">現場の整理（完了・削除）</div>
+        <button type="button" onclick="closeSiteActionModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="text-sm font-bold text-slate-900" id="siteActionTargetName"></div>
+        <p class="text-xs text-slate-600 leading-relaxed">目的に合わせて選んでください。</p>
+
+        <button type="button" onclick="confirmArchiveSite()" class="w-full text-left p-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-amber-50 hover:border-amber-400">
+          <div class="text-xs font-bold text-slate-900">📦 完了（アーカイブ）にする</div>
+          <div class="text-[11px] text-slate-600 mt-0.5">通常の一覧から隠します。過去の予定データは残り、「完了現場も表示」をONにするとその週に表示されます。</div>
+        </button>
+
+        <button type="button" onclick="confirmPermanentDeleteSite()" class="w-full text-left p-3 rounded-lg border border-red-200 bg-red-50/70 hover:bg-red-100">
+          <div class="text-xs font-bold text-red-700">🗑️ 完全に削除する（誤作成向け）</div>
+          <div class="text-[11px] text-red-600 mt-0.5">マスタと予定データの両方からこの現場を完全に消去します。取り消しできません。</div>
+        </button>
+      </div>
+      <div class="bg-slate-50 px-4 py-3 border-t flex justify-end">
+        <button type="button" onclick="closeSiteActionModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 管理者編集モード中の案内文編集モーダル -->
   <div id="editBannerModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
@@ -263,16 +296,18 @@
     const adminParam = urlParams.get('admin') || '';
 
     let CAN_EDIT_AUTH = false;
-    let appData = { sites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
+    let appData = { sites: [], archivedSites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
     let isBusy = false;
     let requestSeq = 0;
 
     let currentMonday = getMonday(new Date());
     let selectedWorker = 'ALL';
     let isEditMode = false;
+    let showArchived = false;
     let currentView = window.innerWidth < 640 ? 'card' : 'table';
     let editingTarget = { date: '', site: '', workers: [], machines: [] };
     let editingOldSiteName = '';
+    let actionTargetSiteName = '';
     let addingMasterCategory = '';
     let managingMasterCategory = '';
 
@@ -389,6 +424,31 @@
       return normal;
     }
 
+    function getDisplaySitesForWeek(weekDates) {
+      const active = getOrderedSites();
+      if (!showArchived) {
+        return active.map(name => ({ name, isArchived: false }));
+      }
+      const activeSet = new Set(active);
+      const archivedSet = new Set(appData.archivedSites || []);
+      const weekDateSet = new Set(weekDates.map(formatDateISO));
+      const weekArchived = [];
+
+      (appData.schedules || []).forEach(s => {
+        if (!weekDateSet.has(s.date)) return;
+        if (!archivedSet.has(s.site)) return;
+        if (activeSet.has(s.site)) return;
+        if (!weekArchived.includes(s.site)) weekArchived.push(s.site);
+      });
+
+      const hasHoliday = active.length > 0 && active[active.length - 1] === '休み';
+      const normal = hasHoliday ? active.slice(0, -1) : active;
+      const result = normal.map(name => ({ name, isArchived: false }));
+      weekArchived.forEach(name => result.push({ name, isArchived: true }));
+      if (hasHoliday) result.push({ name: '休み', isArchived: false });
+      return result;
+    }
+
     function setBusyState(flag) {
       isBusy = Boolean(flag);
       document.getElementById('savingBadge').classList.toggle('hidden', !isBusy);
@@ -415,6 +475,7 @@
 
       appData = {
         sites: Array.isArray(res.sites) ? res.sites : [],
+        archivedSites: Array.isArray(res.archivedSites) ? res.archivedSites : [],
         workers: Array.isArray(res.workers) ? res.workers : [],
         machines: Array.isArray(res.machines) ? res.machines : [],
         announcement: String(res.announcement || '').trim(),
@@ -660,6 +721,12 @@
       renderAll();
     }
 
+    function toggleShowArchived() {
+      const toggle = document.getElementById('showArchivedToggle');
+      showArchived = toggle ? toggle.checked : false;
+      renderAll();
+    }
+
     function setView(mode) {
       currentView = mode;
       document.getElementById('tableView').classList.toggle('hidden', mode !== 'table');
@@ -724,8 +791,13 @@
       };
     }
 
-    function renderSiteMoveAndEditButtons(site, index, normalCount) {
+    function renderSiteMoveAndEditButtons(site, index, normalCount, isArchived) {
       if (!isEditMode || !CAN_EDIT_AUTH || site === '休み') return '';
+      if (isArchived) {
+        return `<div class="flex items-center gap-0.5 shrink-0">
+          <button type="button" ${isBusy ? 'disabled' : ''} onclick="restoreSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 px-1.5 py-0.5 rounded font-bold disabled:opacity-40">戻す</button>
+        </div>`;
+      }
       const canUp = index > 0 && !isBusy;
       const canDown = index < normalCount - 1 && !isBusy;
 
@@ -733,7 +805,7 @@
         <button type="button" ${canUp ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" title="上へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canUp ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↑</button>
         <button type="button" ${canDown ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" title="下へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canDown ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↓</button>
         <button type="button" ${isBusy ? 'disabled' : ''} onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold ml-0.5 disabled:opacity-40">名前変更</button>
-        <button type="button" ${isBusy ? 'disabled' : ''} onclick="deleteSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold disabled:opacity-40">削除</button>
+        <button type="button" ${isBusy ? 'disabled' : ''} onclick="openSiteActionModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold disabled:opacity-40">完了/削除</button>
       </div>`;
     }
 
@@ -756,19 +828,22 @@
       thead += `</tr>`;
       document.getElementById('scheduleThead').innerHTML = thead;
 
-      const orderedSites = getOrderedSites();
-      const normalCount = orderedSites[orderedSites.length - 1] === '休み' ? orderedSites.length - 1 : orderedSites.length;
+      const displaySites = getDisplaySitesForWeek(weekDates);
+      const normalCount = getOrderedSites().filter(s => s !== '休み').length;
       let tbody = '';
 
-      orderedSites.forEach((site, idx) => {
+      displaySites.forEach((entry, idx) => {
+        const site = entry.name;
+        const isArchived = entry.isArchived;
         const isHolidayRow = site === '休み';
-        const rowBg = isHolidayRow ? 'bg-rose-50/70' : 'bg-white';
-        const siteActions = renderSiteMoveAndEditButtons(site, idx, normalCount);
+        const rowBg = isArchived ? 'bg-slate-100/80 text-slate-500' : (isHolidayRow ? 'bg-rose-50/70' : 'bg-white');
+        const siteActions = renderSiteMoveAndEditButtons(site, idx, normalCount, isArchived);
+        const stickyBg = isArchived ? 'bg-slate-200 text-slate-600' : (isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800');
 
-        tbody += `<tr class="${rowBg} hover:bg-slate-50">
-          <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800'}">
+        tbody += `<tr class="${rowBg} ${isArchived ? '' : 'hover:bg-slate-50'}">
+          <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${stickyBg}">
             <div class="flex items-center justify-between gap-1">
-              <span class="break-words">${escapeHtml(site)}</span>
+              <span class="break-words">${isArchived ? '<span class="text-[10px] bg-slate-500 text-white px-1 py-0.5 rounded mr-1">完了</span>' : ''}${escapeHtml(site)}</span>
               ${siteActions}
             </div>
           </td>`;
@@ -778,8 +853,9 @@
           const item = findSchedule(iso, site);
           const hasWorker = selectedWorker === 'ALL' || item.workers.includes(selectedWorker);
           const dimClass = (!hasWorker && selectedWorker !== 'ALL') ? 'opacity-25' : '';
-          const editClass = (isEditMode && CAN_EDIT_AUTH) ? 'cursor-pointer hover:bg-amber-50 ring-inset hover:ring-2 hover:ring-amber-400' : '';
-          const clickAttr = (isEditMode && CAN_EDIT_AUTH) ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
+          const canEditCell = isEditMode && CAN_EDIT_AUTH && !isArchived;
+          const editClass = canEditCell ? 'cursor-pointer hover:bg-amber-50 ring-inset hover:ring-2 hover:ring-amber-400' : '';
+          const clickAttr = canEditCell ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
 
           let cellHtml = '';
           if (item.workers.length > 0) {
@@ -822,8 +898,8 @@
     function renderCards(weekDates) {
       const container = document.getElementById('cardView');
       const todayISO = formatDateISO(new Date());
-      const orderedSites = getOrderedSites();
-      const normalCount = orderedSites[orderedSites.length - 1] === '休み' ? orderedSites.length - 1 : orderedSites.length;
+      const displaySites = getDisplaySitesForWeek(weekDates);
+      const normalCount = getOrderedSites().filter(s => s !== '休み').length;
       let html = '';
 
       weekDates.forEach(d => {
@@ -842,16 +918,20 @@
           <div class="divide-y divide-slate-200">`;
 
         let visibleCount = 0;
-        orderedSites.forEach((site, idx) => {
+        displaySites.forEach((entry, idx) => {
+          const site = entry.name;
+          const isArchived = entry.isArchived;
           const item = findSchedule(iso, site);
           const hasData = item.workers.length > 0 || item.machines.length > 0 || item.note;
           if (!isEditMode && !hasData) return;
+          if (isArchived && !hasData) return;
           if (selectedWorker !== 'ALL' && !item.workers.includes(selectedWorker) && !isEditMode) return;
 
           visibleCount++;
-          const clickAttr = (isEditMode && CAN_EDIT_AUTH) ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
-          const editStyle = (isEditMode && CAN_EDIT_AUTH) ? 'cursor-pointer hover:bg-amber-50' : '';
-          const cardMoveBtns = (isEditMode && CAN_EDIT_AUTH && site !== '休み')
+          const canEditCard = isEditMode && CAN_EDIT_AUTH && !isArchived;
+          const clickAttr = canEditCard ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
+          const editStyle = canEditCard ? 'cursor-pointer hover:bg-amber-50' : (isArchived ? 'bg-slate-100/80' : '');
+          const cardMoveBtns = (canEditCard && site !== '休み')
             ? `<div class="flex items-center gap-1" onclick="event.stopPropagation()">
                  <button type="button" ${idx > 0 && !isBusy ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx > 0 && !isBusy ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↑</button>
                  <button type="button" ${idx < normalCount - 1 && !isBusy ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx < normalCount - 1 && !isBusy ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↓</button>
@@ -860,10 +940,10 @@
 
           html += `<div ${clickAttr} class="p-3 ${editStyle}">
             <div class="flex justify-between items-center mb-1 gap-2">
-              <span class="font-bold text-sm ${site === '休み' ? 'text-rose-700' : 'text-slate-900'}">${escapeHtml(site)}</span>
+              <span class="font-bold text-sm ${isArchived ? 'text-slate-600' : (site === '休み' ? 'text-rose-700' : 'text-slate-900')}">${isArchived ? '<span class="text-[10px] bg-slate-500 text-white px-1 py-0.5 rounded mr-1">完了</span>' : ''}${escapeHtml(site)}</span>
               <div class="flex items-center gap-2">
                 ${cardMoveBtns}
-                ${(isEditMode && CAN_EDIT_AUTH) ? '<span class="text-[11px] text-amber-600 font-bold">編集 ＞</span>' : ''}
+                ${canEditCard ? '<span class="text-[11px] text-amber-600 font-bold">編集 ＞</span>' : (isArchived ? '<span class="text-[10px] text-slate-500 font-bold">閲覧専用</span>' : '')}
               </div>
             </div>
             <div class="flex flex-wrap gap-1.5 mb-1">
@@ -1124,15 +1204,50 @@
       }
     }
 
-    async function deleteSite(siteName) {
+    function openSiteActionModal(siteName) {
       if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
-      const ok = confirm(`現場「${siteName}」を一覧から削除しますか？\n（※過去の予定データの実績は残ります）`);
-      if (!ok) return;
+      actionTargetSiteName = siteName;
+      document.getElementById('siteActionTargetName').textContent = `対象現場：${siteName}`;
+      document.getElementById('siteActionModal').classList.remove('hidden');
+    }
 
+    function closeSiteActionModal() {
+      document.getElementById('siteActionModal').classList.add('hidden');
+      actionTargetSiteName = '';
+    }
+
+    async function confirmArchiveSite() {
+      if (!CAN_EDIT_AUTH || !actionTargetSiteName || isBusy) return;
+      const siteName = actionTargetSiteName;
+      closeSiteActionModal();
       try {
-        await commitAction({ action: 'deleteSite', siteName }, { refreshOnError: true });
+        await commitAction({ action: 'archiveSite', siteName }, { refreshOnError: true });
       } catch (err) {
-        alert('現場の削除に失敗しました: ' + err.message);
+        alert('完了処理に失敗しました: ' + err.message);
+      }
+    }
+
+    async function confirmPermanentDeleteSite() {
+      if (!CAN_EDIT_AUTH || !actionTargetSiteName || isBusy) return;
+      const siteName = actionTargetSiteName;
+      const ok = confirm(`現場「${siteName}」と、そのすべての予定データを完全に削除します。\nこの操作は取り消せません。本当に削除しますか？`);
+      if (!ok) return;
+      closeSiteActionModal();
+      try {
+        await commitAction({ action: 'deleteSite', siteName, deleteSchedules: true }, { refreshOnError: true });
+      } catch (err) {
+        alert('削除に失敗しました: ' + err.message);
+      }
+    }
+
+    async function restoreSite(siteName) {
+      if (!CAN_EDIT_AUTH || !siteName || isBusy) return;
+      const ok = confirm(`完了済みの現場「${siteName}」を通常の一覧に戻しますか？`);
+      if (!ok) return;
+      try {
+        await commitAction({ action: 'restoreSite', siteName }, { refreshOnError: true });
+      } catch (err) {
+        alert('復元に失敗しました: ' + err.message);
       }
     }
 
