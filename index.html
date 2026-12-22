@@ -1,1482 +1,3117 @@
 <!DOCTYPE html>
+
 <html lang="ja">
+
 <head>
+
   <meta charset="UTF-8">
+
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
   <title>クラウド工事予定表</title>
+
   <script src="https://cdn.tailwindcss.com"></script>
+
   <style>
+
     body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
+
     .no-scrollbar::-webkit-scrollbar { display: none; }
+
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
   </style>
+
 </head>
+
 <body class="bg-slate-100 text-slate-800 pb-20">
 
+
+
   <!-- 反映中の画面ロックオーバーレイ -->
+
   <div id="busyOverlay" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-[100] flex items-center justify-center p-4">
+
     <div class="bg-white rounded-xl shadow-2xl px-6 py-4 flex items-center gap-3 border border-slate-200">
+
       <div class="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
+
       <div class="text-sm font-bold text-slate-800">スプレッドシートへ反映中...</div>
+
     </div>
+
   </div>
+
+
 
   <header class="bg-slate-900 text-white sticky top-0 z-30 shadow">
+
     <div class="max-w-7xl mx-auto px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+
       <div class="flex items-center gap-2 flex-wrap">
+
         <span class="bg-amber-500 text-slate-950 font-bold text-xs px-2 py-0.5 rounded">工程管理</span>
+
         <h1 class="font-bold text-base sm:text-lg">週間工事予定表</h1>
+
         <span id="updatedBadge" class="text-[11px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded">読込中...</span>
+
         <span id="savingBadge" class="hidden text-[11px] font-bold text-amber-200 bg-amber-900/80 border border-amber-500/60 px-2 py-0.5 rounded">⏳ 反映中...</span>
+
       </div>
+
+
 
       <div class="flex items-center gap-2 flex-wrap" id="headerActions">
+
         <button type="button" onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded flex items-center gap-1">
+
           ↻ 最新化
+
         </button>
+
         <span id="roleBadge" class="text-[11px] bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1 rounded">
+
           閲覧専用モード
+
         </span>
+
       </div>
+
     </div>
+
+
 
     <div class="bg-slate-800 border-t border-slate-700 px-3 py-2">
+
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+
         <div class="flex items-center gap-1.5 flex-wrap">
+
           <button type="button" onclick="changeWeek(-7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">◀ 前週</button>
+
           <button type="button" onclick="goThisWeek()" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs">今週</button>
+
           <span id="weekRangeLabel" class="font-bold text-sm px-2 text-amber-300">----/--/-- 〜 --/--</span>
+
           <button type="button" onclick="changeWeek(7)" class="bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-xs font-bold">次週 ▶</button>
+
           <button type="button" id="btnCopyPrevWeek" onclick="copyPreviousWeek()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded text-xs font-bold">
+
             📋 前週をコピー
+
           </button>
+
           <button type="button" id="btnClearWeek" onclick="clearCurrentWeekSchedules()" class="hidden bg-rose-700 hover:bg-rose-600 text-white px-2.5 py-1 rounded text-xs font-bold">
+
             🗑️ この週を削除
+
           </button>
+
         </div>
+
+
 
         <div class="flex items-center gap-2 flex-wrap">
+
           <label class="flex items-center gap-1.5 bg-slate-900 border border-slate-600 px-2.5 py-1 rounded cursor-pointer select-none">
+
             <input type="checkbox" id="showArchivedToggle" onchange="toggleShowArchived()" class="accent-amber-500 w-3.5 h-3.5">
+
             <span class="text-[11px] font-bold text-slate-200">完了現場も表示</span>
+
           </label>
+
           <div class="flex bg-slate-900 p-0.5 rounded text-xs">
+
             <button type="button" id="btnViewTable" onclick="setView('table')" class="px-3 py-1 rounded font-bold bg-amber-500 text-slate-950">週間表</button>
+
             <button type="button" id="btnViewCard" onclick="setView('card')" class="px-3 py-1 rounded font-bold text-slate-300">日別カード</button>
+
           </div>
+
         </div>
+
       </div>
+
     </div>
+
   </header>
 
+
+
   <section class="bg-white border-b border-slate-200 shadow-sm">
+
     <div class="max-w-7xl mx-auto px-3 py-2">
+
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" id="workerFilterBar">
+
         <span class="text-xs font-bold text-slate-500 shrink-0 mr-1">作業員:</span>
+
       </div>
+
     </div>
+
   </section>
 
+
+
   <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
+
     <div id="announcementBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-950 px-3 py-2 rounded text-xs font-bold flex items-start justify-between gap-2">
+
       <div class="flex items-start gap-1.5 min-w-0">
+
         <span class="shrink-0">📢 お知らせ：</span>
+
         <span id="announcementText" class="break-words whitespace-pre-line"></span>
+
       </div>
+
       <button id="btnEditAnnouncement" type="button" onclick="openAnnouncementModal()" class="hidden text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
+
         ✏️ お知らせを編集
+
       </button>
+
     </div>
+
+
 
     <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
+
       <span id="editBannerText" class="break-words whitespace-pre-line">【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。</span>
+
       <button type="button" onclick="openEditBannerModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
+
         ✏️ 編集モード案内を編集
+
       </button>
+
     </div>
+
+
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
+
       <table class="w-full border-collapse text-xs sm:text-sm min-w-[780px]">
+
         <thead id="scheduleThead"></thead>
+
         <tbody id="scheduleTbody"></tbody>
+
       </table>
+
     </div>
+
+
 
     <div id="cardView" class="hidden space-y-3"></div>
+
   </main>
 
+
+
   <!-- 現場の完了／削除 選択モーダル -->
+
   <div id="siteActionModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div class="text-sm font-bold">現場の整理（完了・削除）</div>
+
         <button type="button" onclick="closeSiteActionModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
       <div class="p-4 space-y-3">
+
         <div class="text-sm font-bold text-slate-900" id="siteActionTargetName"></div>
+
         <p class="text-xs text-slate-600 leading-relaxed">目的に合わせて選んでください。</p>
 
+
+
         <button type="button" onclick="confirmArchiveSite()" class="w-full text-left p-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-amber-50 hover:border-amber-400">
+
           <div class="text-xs font-bold text-slate-900">📦 完了（アーカイブ）にする</div>
+
           <div class="text-[11px] text-slate-600 mt-0.5">通常の一覧から隠します。過去の予定データは残り、「完了現場も表示」をONにするとその週に表示されます。</div>
+
         </button>
+
+
 
         <button type="button" onclick="confirmPermanentDeleteSite()" class="w-full text-left p-3 rounded-lg border border-red-200 bg-red-50/70 hover:bg-red-100">
+
           <div class="text-xs font-bold text-red-700">🗑️ 完全に削除する（誤作成向け）</div>
+
           <div class="text-[11px] text-red-600 mt-0.5">マスタと予定データの両方からこの現場を完全に消去します。取り消しできません。</div>
+
         </button>
+
       </div>
+
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end">
+
         <button type="button" onclick="closeSiteActionModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+
       </div>
+
     </div>
+
   </div>
+
+
 
   <!-- 管理者編集モード中の案内文編集モーダル -->
+
   <div id="editBannerModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div class="text-sm font-bold">管理者編集モード中の案内を編集</div>
+
         <button type="button" onclick="closeEditBannerModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
       <div class="p-4 space-y-3">
+
         <div>
+
           <label class="block text-xs font-bold text-slate-600 mb-1">編集モード帯に表示する文言（この端末に保存）</label>
+
           <textarea id="editBannerInput" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+
         </div>
+
         <p class="text-[11px] text-slate-500">※ 閲覧者向けお知らせ（マスタD2）には影響しません。</p>
+
       </div>
+
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-between items-center gap-2">
+
         <button type="button" onclick="resetEditBannerDefault()" class="text-xs text-slate-600 font-bold px-2.5 py-2 rounded hover:bg-slate-200">初期文言に戻す</button>
+
         <div class="flex gap-2">
+
           <button type="button" onclick="closeEditBannerModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+
           <button type="button" onclick="saveEditBannerModal()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
+
         </div>
+
       </div>
+
     </div>
+
   </div>
+
+
 
   <!-- 閲覧向けお知らせ編集モーダル -->
+
   <div id="announcementModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div class="text-sm font-bold">閲覧向けお知らせの編集</div>
+
         <button type="button" onclick="closeAnnouncementModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
       <div class="p-4 space-y-3">
+
         <div>
+
           <label class="block text-xs font-bold text-slate-600 mb-1">お知らせ内容（改行OK／空にすると非表示）</label>
+
           <textarea id="announcementInput" rows="4" placeholder="例：〇〇日は安全朝礼7:45開始&#10;雨天時は待機連絡が入ります" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+
         </div>
+
         <p class="text-[11px] text-slate-500">※「反映する」を押すとスプレッドシート（マスタD2）へ即時保存されます。</p>
+
       </div>
+
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-between items-center gap-2">
+
         <button type="button" onclick="clearAnnouncementInput()" class="text-xs text-red-600 font-bold px-2.5 py-2 rounded hover:bg-red-50">空にして非表示</button>
+
         <div class="flex gap-2">
+
           <button type="button" onclick="closeAnnouncementModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+
           <button type="button" onclick="saveAnnouncementModal()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
+
         </div>
+
       </div>
+
     </div>
+
   </div>
+
+
 
   <!-- 予定編集モーダル -->
+
   <div id="editModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div>
+
           <div id="modalDateText" class="text-xs text-amber-400 font-bold"></div>
+
           <div id="modalSiteText" class="text-base font-bold"></div>
+
         </div>
+
         <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
+
 
       <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
+
         <div>
+
           <div class="flex justify-between items-center mb-1.5 gap-2">
+
             <label class="text-xs font-bold text-slate-600">作業員を選択（複数タップ可）</label>
+
             <button type="button" onclick="openManageMasterModal('worker')" class="text-[11px] text-amber-700 hover:underline font-bold">名前変更・削除</button>
+
           </div>
+
           <div id="modalWorkerChips" class="flex flex-wrap gap-1.5"></div>
+
         </div>
 
+
+
         <div>
+
           <div class="flex justify-between items-center mb-1.5 gap-2">
+
             <label class="text-xs font-bold text-slate-600">使用重機・車両（複数タップ可）</label>
+
             <button type="button" onclick="openManageMasterModal('machine')" class="text-[11px] text-sky-700 hover:underline font-bold">名前変更・削除</button>
+
           </div>
+
           <div id="modalMachineChips" class="flex flex-wrap gap-1.5"></div>
+
         </div>
 
+
+
         <div>
+
           <label class="block text-xs font-bold text-slate-600 mb-1">メモ・連絡事項</label>
+
           <input type="text" id="modalNoteInput" placeholder="例：朝礼8:00、生コン打設、潮位注意" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+
         </div>
+
       </div>
+
+
 
       <div class="bg-slate-50 px-4 py-3 border-t flex flex-wrap justify-between items-center gap-2">
-        <div class="flex items-center gap-1.5">
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+
           <button type="button" onclick="clearCell()" class="text-xs text-red-600 font-bold px-2.5 py-2 rounded hover:bg-red-50">空にする</button>
+
           <button type="button" onclick="copyCurrentModalToNextDay()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold px-2.5 py-2 rounded">▶ 次の日にコピペ</button>
+
+          <button type="button" onclick="copyCurrentModalToWeekdays()" class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2.5 py-2 rounded">📅 この週にコピペ</button>
+
         </div>
+
         <div class="flex gap-2">
+
           <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+
           <button id="saveBtn" type="button" onclick="saveModal()" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow">反映する</button>
+
         </div>
+
       </div>
+
     </div>
+
   </div>
+
+
 
   <!-- 現場追加・名前変更モーダル -->
+
   <div id="siteModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div id="siteModalTitle" class="text-sm font-bold">現場名の編集</div>
+
         <button type="button" onclick="closeSiteModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
       <div class="p-4 space-y-3">
+
         <div>
+
           <label class="block text-xs font-bold text-slate-600 mb-1">工事名・現場名</label>
+
           <input type="text" id="siteNameInput" placeholder="例：大井手川 河川維持" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+
         </div>
+
         <p id="siteAddHint" class="text-[11px] text-emerald-700 hidden">※追加した現場は「休み」の上に配置され、即時保存されます。</p>
+
         <p id="siteRenameHint" class="text-[11px] text-slate-500 hidden">※過去の予定データに登録されている同じ現場名も一括で書き換わります。</p>
+
       </div>
+
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
+
         <button type="button" onclick="closeSiteModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+
         <button id="saveSiteBtn" type="button" onclick="saveSiteModal()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">反映する</button>
+
       </div>
+
     </div>
+
   </div>
+
+
 
   <!-- 作業員・重機/車両追加モーダル -->
+
   <div id="masterModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div id="masterModalTitle" class="text-sm font-bold">マスタ追加</div>
+
         <button type="button" onclick="closeMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
       <div class="p-4 space-y-3">
+
         <div>
+
           <label id="masterInputLabel" class="block text-xs font-bold text-slate-600 mb-1">名称</label>
+
           <input type="text" id="masterNameInput" placeholder="" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+
         </div>
+
         <p id="masterAddHint" class="text-[11px] text-slate-500"></p>
+
       </div>
+
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end gap-2">
+
         <button type="button" onclick="closeMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">キャンセル</button>
+
         <button id="saveMasterBtn" type="button" onclick="saveMasterModal()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow">反映する</button>
+
       </div>
+
     </div>
+
   </div>
+
+
 
   <!-- 作業員・重機/車両の名前変更・削除モーダル -->
+
   <div id="manageMasterModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
+
     <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden">
+
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
+
         <div id="manageMasterTitle" class="text-sm font-bold">マスタ管理</div>
+
         <button type="button" onclick="closeManageMasterModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
+
       </div>
+
       <div class="p-4 space-y-3 max-h-[65vh] overflow-y-auto">
+
         <p class="text-[11px] text-slate-500">変更内容はスプレッドシートへ即時反映されます。</p>
+
         <div id="manageMasterList" class="space-y-1.5"></div>
+
       </div>
+
       <div class="bg-slate-50 px-4 py-3 border-t flex justify-end">
+
         <button type="button" onclick="closeManageMasterModal()" class="px-4 py-2 rounded-lg border text-xs font-bold text-slate-600">閉じる</button>
+
       </div>
+
     </div>
+
   </div>
 
+
+
   <script>
+
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbycMfD_t2bFMm5vboSN0NlZ8wZPLxBy8WpEGy7C3E2i9GaNLBC2g9s2Hg9bdxYfZHYA/exec';
+
     const DEFAULT_EDIT_BANNER = '【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。';
+
     const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
+
     const MAX_UNDO_HISTORY = 5;
 
+
+
     const urlParams = new URLSearchParams(window.location.search);
+
     const adminParam = urlParams.get('admin') || '';
 
+
+
     let CAN_EDIT_AUTH = false;
+
     let appData = { sites: [], archivedSites: [], workers: [], machines: [], announcement: '', schedules: [], updatedAt: '' };
+
     let undoStack = [];
+
     let isBusy = false;
+
     let requestSeq = 0;
 
+
+
     let currentMonday = getMonday(new Date());
+
     let selectedWorker = 'ALL';
+
     let isEditMode = false;
+
     let showArchived = false;
+
     let currentView = window.innerWidth < 640 ? 'card' : 'table';
+
     let editingTarget = { date: '', site: '', workers: [], machines: [] };
+
     let editingOldSiteName = '';
+
     let actionTargetSiteName = '';
+
     let addingMasterCategory = '';
+
     let managingMasterCategory = '';
+
+
 
     const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
 
+
+
     window.onload = () => {
+
       renderEditBannerText();
+
       setView(currentView);
+
       loadData();
+
     };
 
+
+
     function cloneAppDataSnapshot(dataObj) {
+
       return {
+
         sites: [...(dataObj.sites || [])],
+
         archivedSites: [...(dataObj.archivedSites || [])],
+
         workers: [...(dataObj.workers || [])],
+
         machines: [...(dataObj.machines || [])],
+
         announcement: String(dataObj.announcement || ''),
+
         schedules: JSON.parse(JSON.stringify(dataObj.schedules || []))
+
       };
+
     }
+
+
 
     function pushUndoSnapshot(snapshot) {
+
       undoStack.push(snapshot);
+
       if (undoStack.length > MAX_UNDO_HISTORY) {
+
         undoStack.shift();
+
       }
+
       renderUndoButtonState();
+
     }
+
+
 
     function renderUndoButtonState() {
+
       const btn = document.getElementById('btnUndoAction');
+
       if (!btn) return;
+
       const count = undoStack.length;
+
       const canUndo = CAN_EDIT_AUTH && isEditMode && count > 0 && !isBusy;
+
       btn.disabled = !canUndo;
+
       btn.textContent = count > 0 ? `↩ 戻る(${count})` : '↩ 戻る';
+
       btn.className = canUndo
+
         ? 'text-xs bg-slate-700 hover:bg-slate-600 text-amber-200 border border-amber-400/60 font-bold px-2.5 py-1.5 rounded'
+
         : 'text-xs bg-slate-800 text-slate-500 border border-slate-700 font-bold px-2.5 py-1.5 rounded cursor-not-allowed';
+
     }
+
+
 
     async function undoLastAction() {
+
       if (!CAN_EDIT_AUTH || !isEditMode || isBusy || undoStack.length === 0) return;
+
       const snapshot = undoStack.pop();
+
       renderUndoButtonState();
 
+
+
       try {
+
         await commitAction(
+
           { action: 'restoreSnapshot', snapshot },
+
           {
+
             skipUndo: true,
+
             refreshOnError: true,
+
             revert: () => {
+
               undoStack.push(snapshot);
+
               renderUndoButtonState();
+
             }
+
           }
+
         );
+
       } catch (err) {
+
         alert('元に戻す処理に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function escapeHtml(str) {
+
       return String(str ?? '')
+
         .replace(/&/g, '&amp;')
+
         .replace(/</g, '&lt;')
+
         .replace(/>/g, '&gt;')
+
         .replace(/"/g, '&quot;')
+
         .replace(/'/g, '&#39;');
+
     }
+
+
 
     function escapeAttr(str) {
+
       return String(str ?? '')
+
         .replace(/\\/g, '\\\\')
+
         .replace(/'/g, "\\'")
+
         .replace(/\r/g, '\\r')
+
         .replace(/\n/g, '\\n');
+
     }
+
+
 
     function getEditBannerText() {
+
       try {
+
         const saved = localStorage.getItem(EDIT_BANNER_STORAGE_KEY);
+
         return (saved && saved.trim()) ? saved : DEFAULT_EDIT_BANNER;
+
       } catch (_) {
+
         return DEFAULT_EDIT_BANNER;
+
       }
+
     }
+
+
 
     function renderEditBannerText() {
+
       const el = document.getElementById('editBannerText');
+
       if (el) el.textContent = getEditBannerText();
+
     }
+
+
 
     function openEditBannerModal() {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       document.getElementById('editBannerInput').value = getEditBannerText();
+
       document.getElementById('editBannerModal').classList.remove('hidden');
+
       document.getElementById('editBannerInput').focus();
+
     }
+
+
 
     function closeEditBannerModal() {
+
       document.getElementById('editBannerModal').classList.add('hidden');
+
     }
+
+
 
     function resetEditBannerDefault() {
+
       document.getElementById('editBannerInput').value = DEFAULT_EDIT_BANNER;
+
     }
+
+
 
     function saveEditBannerModal() {
+
       if (!CAN_EDIT_AUTH) return;
+
       const text = document.getElementById('editBannerInput').value.trim() || DEFAULT_EDIT_BANNER;
+
       try {
+
         localStorage.setItem(EDIT_BANNER_STORAGE_KEY, text);
+
       } catch (_) {}
+
       renderEditBannerText();
+
       closeEditBannerModal();
+
     }
+
+
 
     function getMonday(d) {
+
       const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
       const day = date.getDay();
+
       const diff = date.getDate() - day + (day === 0 ? -6 : 1);
+
       return new Date(date.setDate(diff));
+
     }
+
+
 
     function formatDateISO(d) {
+
       const y = d.getFullYear();
+
       const m = String(d.getMonth() + 1).padStart(2, '0');
+
       const day = String(d.getDate()).padStart(2, '0');
+
       return `${y}-${m}-${day}`;
+
     }
+
+
 
     function getNextDayISO(dateStr) {
+
       const parts = String(dateStr || '').split('-').map(Number);
+
       if (parts.length !== 3 || parts.some(isNaN)) return '';
+
       const d = new Date(parts[0], parts[1] - 1, parts[2]);
+
       d.setDate(d.getDate() + 1);
+
       return formatDateISO(d);
+
     }
+
+
 
     function getWeekDates() {
+
       const dates = [];
+
       for (let i = 0; i < 7; i++) {
+
         const d = new Date(currentMonday);
+
         d.setDate(currentMonday.getDate() + i);
+
         dates.push(d);
+
       }
+
       return dates;
+
     }
+
+
 
     function getOrderedSites() {
+
       const raw = Array.isArray(appData.sites) ? appData.sites : [];
+
       const normal = [];
+
       let hasHoliday = false;
+
       raw.forEach(s => {
+
         const name = String(s || '').trim();
+
         if (!name) return;
+
         if (name === '休み') {
+
           hasHoliday = true;
+
         } else if (!normal.includes(name)) {
+
           normal.push(name);
+
         }
+
       });
+
       if (hasHoliday) normal.push('休み');
+
       return normal;
+
     }
+
+
 
     function getDisplaySitesForWeek(weekDates) {
+
       const active = getOrderedSites();
+
       if (!showArchived) {
+
         return active.map(name => ({ name, isArchived: false }));
+
       }
+
       const activeSet = new Set(active);
+
       const archivedSet = new Set(appData.archivedSites || []);
+
       const weekDateSet = new Set(weekDates.map(formatDateISO));
+
       const weekArchived = [];
 
+
+
       (appData.schedules || []).forEach(s => {
+
         if (!weekDateSet.has(s.date)) return;
+
         if (!archivedSet.has(s.site)) return;
+
         if (activeSet.has(s.site)) return;
+
         if (!weekArchived.includes(s.site)) weekArchived.push(s.site);
+
       });
 
+
+
       const hasHoliday = active.length > 0 && active[active.length - 1] === '休み';
+
       const normal = hasHoliday ? active.slice(0, -1) : active;
+
       const result = normal.map(name => ({ name, isArchived: false }));
+
       weekArchived.forEach(name => result.push({ name, isArchived: true }));
+
       if (hasHoliday) result.push({ name: '休み', isArchived: false });
+
       return result;
+
     }
+
+
 
     function setBusyState(flag) {
+
       isBusy = Boolean(flag);
+
       document.getElementById('savingBadge').classList.toggle('hidden', !isBusy);
+
       document.getElementById('busyOverlay').classList.toggle('hidden', !isBusy);
+
       const copyBtn = document.getElementById('btnCopyPrevWeek');
+
       const clearBtn = document.getElementById('btnClearWeek');
+
       if (copyBtn) copyBtn.disabled = isBusy;
+
       if (clearBtn) clearBtn.disabled = isBusy;
+
       renderUndoButtonState();
+
     }
+
+
 
     function applyServerData(res) {
+
       if (!res || typeof res !== 'object') throw new Error('サーバー応答が不正です');
+
       if (res.error) throw new Error(res.error);
 
+
+
       if (res.partial) {
+
         CAN_EDIT_AUTH = true;
+
         appData.updatedAt = res.updatedAt || appData.updatedAt;
+
         renderAdminControls();
+
         renderAnnouncementBanner();
+
         document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
+
         renderAll();
+
         return;
+
       }
+
+
 
       appData = {
+
         sites: Array.isArray(res.sites) ? res.sites : [],
+
         archivedSites: Array.isArray(res.archivedSites) ? res.archivedSites : [],
+
         workers: Array.isArray(res.workers) ? res.workers : [],
+
         machines: Array.isArray(res.machines) ? res.machines : [],
+
         announcement: String(res.announcement || '').trim(),
+
         schedules: Array.isArray(res.schedules) ? res.schedules : [],
+
         updatedAt: res.updatedAt || ''
+
       };
+
       CAN_EDIT_AUTH = Boolean(res.isAdminAuth);
+
       renderAdminControls();
+
       renderAnnouncementBanner();
+
       document.getElementById('updatedBadge').textContent = `最終更新: ${appData.updatedAt}`;
+
       renderAll();
+
     }
+
+
 
     async function parseJsonResponse(response) {
+
       if (!response.ok) {
+
         throw new Error(`HTTP ${response.status}`);
+
       }
+
       const text = await response.text();
+
       try {
+
         return JSON.parse(text);
+
       } catch (_) {
+
         throw new Error('JSON以外の応答が返されました');
+
       }
+
     }
 
+
+
     function renderAnnouncementBanner() {
+
       const banner = document.getElementById('announcementBanner');
+
       const textEl = document.getElementById('announcementText');
+
       const btn = document.getElementById('btnEditAnnouncement');
+
       const text = String(appData.announcement || '').trim();
+
       const canEdit = CAN_EDIT_AUTH && isEditMode;
+
+
 
       if (btn) btn.classList.toggle('hidden', !canEdit);
 
+
+
       if (text) {
+
         textEl.textContent = text;
+
         banner.classList.remove('hidden');
+
       } else if (canEdit) {
+
         textEl.textContent = '（お知らせは未設定です）';
+
         banner.classList.remove('hidden');
+
       } else {
+
         textEl.textContent = '';
+
         banner.classList.add('hidden');
+
       }
+
     }
+
+
 
     function openAnnouncementModal() {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       document.getElementById('announcementInput').value = appData.announcement || '';
+
       document.getElementById('announcementModal').classList.remove('hidden');
+
       document.getElementById('announcementInput').focus();
+
     }
+
+
 
     function closeAnnouncementModal() {
+
       document.getElementById('announcementModal').classList.add('hidden');
+
     }
+
+
 
     function clearAnnouncementInput() {
+
       document.getElementById('announcementInput').value = '';
+
     }
+
+
 
     async function saveAnnouncementModal() {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       const beforeSnap = cloneAppDataSnapshot(appData);
+
       const text = document.getElementById('announcementInput').value.trim();
+
       const prev = appData.announcement;
+
       appData.announcement = text;
+
       closeAnnouncementModal();
+
       renderAnnouncementBanner();
 
+
+
       try {
+
         await commitAction(
+
           { action: 'setAnnouncement', text },
+
           {
+
             beforeSnapshot: beforeSnap,
+
             refreshOnError: true,
+
             revert: () => { appData.announcement = prev; renderAnnouncementBanner(); }
+
           }
+
         );
+
       } catch (err) {
+
         alert('お知らせの保存に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function renderAdminControls() {
+
       const actions = document.getElementById('headerActions');
+
       const existingAdmin = document.getElementById('adminControlsGroup');
+
       if (existingAdmin) existingAdmin.remove();
+
       const roleBadge = document.getElementById('roleBadge');
+
       const copyBtn = document.getElementById('btnCopyPrevWeek');
+
       const clearBtn = document.getElementById('btnClearWeek');
 
+
+
       if (CAN_EDIT_AUTH) {
+
         roleBadge.classList.add('hidden');
+
         if (copyBtn) {
+
           copyBtn.classList.toggle('hidden', !isEditMode);
+
           copyBtn.disabled = isBusy;
+
         }
+
         if (clearBtn) {
+
           clearBtn.classList.toggle('hidden', !isEditMode);
+
           clearBtn.disabled = isBusy;
+
         }
+
         const group = document.createElement('div');
+
         group.id = 'adminControlsGroup';
+
         group.className = 'flex items-center gap-1.5 flex-wrap';
+
         group.innerHTML = `
+
           <button type="button" id="btnUndoAction" onclick="undoLastAction()" class="text-xs px-2.5 py-1.5 rounded font-bold">
+
             ↩ 戻る
+
           </button>
+
           <button type="button" onclick="openSiteModal('')" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1.5 rounded">
+
             ＋ 現場追加
+
           </button>
+
           <button type="button" onclick="openMasterModal('worker')" class="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1.5 rounded">
+
             ＋ 作業員追加
+
           </button>
+
           <button type="button" onclick="openMasterModal('machine')" class="text-xs bg-sky-600 hover:bg-sky-500 text-white font-bold px-2.5 py-1.5 rounded">
+
             ＋ 重機・車両追加
+
           </button>
+
           <label class="flex items-center gap-1.5 bg-slate-800 border border-amber-500/60 px-2.5 py-1 rounded cursor-pointer select-none">
+
             <input type="checkbox" id="editModeToggle" ${isEditMode ? 'checked' : ''} onchange="toggleEditMode()" class="accent-amber-500 w-4 h-4">
+
             <span class="text-xs font-bold text-amber-400">管理者編集</span>
+
           </label>
+
         `;
+
         actions.appendChild(group);
+
         renderUndoButtonState();
+
       } else {
+
         isEditMode = false;
+
         undoStack = [];
+
         if (copyBtn) copyBtn.classList.add('hidden');
+
         if (clearBtn) clearBtn.classList.add('hidden');
+
         document.getElementById('editBanner').classList.add('hidden');
+
         roleBadge.classList.remove('hidden');
+
       }
+
       renderAnnouncementBanner();
+
     }
+
+
 
     async function loadData() {
+
       const seq = ++requestSeq;
+
       document.getElementById('updatedBadge').textContent = '更新中...';
+
       try {
+
         const endpoint = adminParam
+
           ? `${GAS_API_URL}?admin=${encodeURIComponent(adminParam)}&_=${Date.now()}`
+
           : `${GAS_API_URL}?_=${Date.now()}`;
+
         const response = await fetch(endpoint, { method: 'GET' });
+
         const res = await parseJsonResponse(response);
+
         if (seq !== requestSeq) return;
+
         applyServerData(res);
+
       } catch (err) {
+
         if (seq !== requestSeq) return;
+
         document.getElementById('updatedBadge').textContent = '読込エラー';
+
         alert('データの読み込みに失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     async function commitAction(payloadObj, opts = {}) {
+
       const snapshotBefore = opts.skipUndo
+
         ? null
+
         : (opts.beforeSnapshot || cloneAppDataSnapshot(appData));
 
+
+
       const seq = ++requestSeq;
+
       setBusyState(true);
+
       document.getElementById('updatedBadge').textContent = '反映中...';
+
       try {
+
         const response = await fetch(GAS_API_URL, {
+
           method: 'POST',
+
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+
           body: JSON.stringify(Object.assign({ adminKey: adminParam }, payloadObj))
+
         });
+
         const res = await parseJsonResponse(response);
+
         if (res.error) throw new Error(res.error);
+
         if (snapshotBefore) {
+
           pushUndoSnapshot(snapshotBefore);
+
         }
+
         if (seq === requestSeq) {
+
           applyServerData(res);
+
         }
+
         return res;
+
       } catch (err) {
+
         if (typeof opts.revert === 'function') opts.revert();
+
         if (opts.refreshOnError) {
+
           await loadData();
+
         }
+
         throw err;
+
       } finally {
+
         setBusyState(false);
+
         renderAll();
+
       }
+
     }
+
+
 
     async function copyPreviousWeek() {
+
       if (!CAN_EDIT_AUTH || !isEditMode || isBusy) return;
+
       const weekDates = getWeekDates();
+
       const targetDates = weekDates.map(formatDateISO);
+
       const prevStart = new Date(currentMonday);
+
       prevStart.setDate(currentMonday.getDate() - 7);
+
       const prevEnd = new Date(prevStart);
+
       prevEnd.setDate(prevStart.getDate() + 6);
 
+
+
       const targetStart = weekDates[0];
+
       const targetEnd = weekDates[6];
 
+
+
       const ok = confirm(
+
         `前週（${prevStart.getMonth() + 1}/${prevStart.getDate()}〜${prevEnd.getMonth() + 1}/${prevEnd.getDate()}）の予定を、表示中の週（${targetStart.getMonth() + 1}/${targetStart.getDate()}〜${targetEnd.getMonth() + 1}/${targetEnd.getDate()}）にまとめてコピーしますか？`
+
       );
+
       if (!ok) return;
 
+
+
       try {
+
         const res = await commitAction({ action: 'copyPreviousWeek', targetWeekDates: targetDates }, { refreshOnError: true });
+
         const summary = res.copySummary || { copiedCount: 0, skippedCount: 0 };
+
         alert(`前週のコピーが完了しました（追加：${summary.copiedCount}件 / スキップ：${summary.skippedCount}件）`);
+
       } catch (err) {
+
         alert('コピーに失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     async function clearCurrentWeekSchedules() {
+
       if (!CAN_EDIT_AUTH || !isEditMode || isBusy) return;
+
       const weekDates = getWeekDates();
+
       const targetDates = weekDates.map(formatDateISO);
+
       const targetDateSet = new Set(targetDates);
 
+
+
       const weekScheduleCount = (appData.schedules || []).filter(s => targetDateSet.has(s.date)).length;
+
       if (weekScheduleCount === 0) {
+
         alert('この週に登録されている予定はありません。');
+
         return;
+
       }
+
+
 
       const start = weekDates[0];
+
       const end = weekDates[6];
+
       const ok = confirm(
+
         `表示中の週（${start.getMonth() + 1}/${start.getDate()}(月)〜${end.getMonth() + 1}/${end.getDate()}(日)）の予定（${weekScheduleCount}件）をすべて削除しますか？`
+
       );
+
       if (!ok) return;
 
+
+
       try {
+
         const res = await commitAction({ action: 'clearWeekSchedules', targetWeekDates: targetDates }, { refreshOnError: true });
+
         const summary = res.clearSummary || { deletedCount: 0 };
+
         alert(`この週の予定を削除しました（削除：${summary.deletedCount}件）`);
+
       } catch (err) {
+
         alert('削除に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function changeWeek(days) {
+
       currentMonday.setDate(currentMonday.getDate() + days);
+
       renderAll();
+
     }
+
+
 
     function goThisWeek() {
+
       currentMonday = getMonday(new Date());
+
       renderAll();
+
     }
+
+
 
     function toggleEditMode() {
+
       if (!CAN_EDIT_AUTH) return;
+
       const toggle = document.getElementById('editModeToggle');
+
       isEditMode = toggle ? toggle.checked : false;
+
       document.getElementById('editBanner').classList.toggle('hidden', !isEditMode);
+
       renderAdminControls();
+
       renderAll();
+
     }
+
+
 
     function toggleShowArchived() {
+
       const toggle = document.getElementById('showArchivedToggle');
+
       showArchived = toggle ? toggle.checked : false;
+
       renderAll();
+
     }
+
+
 
     function setView(mode) {
+
       currentView = mode;
+
       document.getElementById('tableView').classList.toggle('hidden', mode !== 'table');
+
       document.getElementById('cardView').classList.toggle('hidden', mode !== 'card');
+
       document.getElementById('btnViewTable').className = mode === 'table'
+
         ? 'px-3 py-1 rounded font-bold bg-amber-500 text-slate-950'
+
         : 'px-3 py-1 rounded font-bold text-slate-300';
+
       document.getElementById('btnViewCard').className = mode === 'card'
+
         ? 'px-3 py-1 rounded font-bold bg-amber-500 text-slate-950'
+
         : 'px-3 py-1 rounded font-bold text-slate-300';
+
       renderAll();
+
     }
+
+
 
     function selectWorkerFilter(w) {
+
       selectedWorker = w;
+
       renderAll();
+
     }
+
+
 
     function renderAll() {
+
       const tableWrap = document.getElementById('tableView');
+
       const prevScrollLeft = tableWrap ? tableWrap.scrollLeft : 0;
 
+
+
       const weekDates = getWeekDates();
+
       const start = weekDates[0];
+
       const end = weekDates[6];
+
       document.getElementById('weekRangeLabel').textContent =
+
         `${start.getMonth() + 1}/${start.getDate()}(月) 〜 ${end.getMonth() + 1}/${end.getDate()}(日)`;
 
+
+
       renderWorkerFilter();
+
       renderTable(weekDates);
+
       renderCards(weekDates);
 
+
+
       if (tableWrap) tableWrap.scrollLeft = prevScrollLeft;
+
     }
+
+
 
     function renderWorkerFilter() {
+
       const bar = document.getElementById('workerFilterBar');
+
       let html = `<span class="text-xs font-bold text-slate-500 shrink-0 mr-1">絞り込み:</span>`;
+
       const allActive = selectedWorker === 'ALL';
+
       html += `<button type="button" onclick="selectWorkerFilter('ALL')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${allActive ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700 border-slate-300'}">全員表示</button>`;
 
+
+
       appData.workers.forEach(w => {
+
         const active = selectedWorker === w;
+
         html += `<button type="button" onclick="selectWorkerFilter('${escapeAttr(w)}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">${escapeHtml(w)}</button>`;
+
       });
+
       bar.innerHTML = html;
+
     }
+
+
 
     function normalizeMachines(item) {
+
       if (Array.isArray(item.machines)) return item.machines;
+
       if (item.machine) return String(item.machine).split(/[,、]+/).map(s => s.trim()).filter(Boolean);
+
       return [];
+
     }
+
+
 
     function findSchedule(dateStr, site) {
+
       const found = appData.schedules.find(s => s.date === dateStr && s.site === site);
+
       if (!found) return { workers: [], machines: [], note: '' };
+
       return {
+
         workers: found.workers || [],
+
         machines: normalizeMachines(found),
+
         note: found.note || ''
+
       };
+
     }
+
+
 
     function renderSiteMoveAndEditButtons(site, index, normalCount, isArchived) {
+
       if (!isEditMode || !CAN_EDIT_AUTH || site === '休み') return '';
+
       if (isArchived) {
+
         return `<div class="flex items-center gap-0.5 shrink-0">
+
           <button type="button" ${isBusy ? 'disabled' : ''} onclick="restoreSite('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 px-1.5 py-0.5 rounded font-bold disabled:opacity-40">戻す</button>
+
         </div>`;
+
       }
+
       const canUp = index > 0 && !isBusy;
+
       const canDown = index < normalCount - 1 && !isBusy;
 
+
+
       return `<div class="flex items-center gap-0.5 shrink-0">
+
         <button type="button" ${canUp ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" title="上へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canUp ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↑</button>
+
         <button type="button" ${canDown ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" title="下へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canDown ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↓</button>
+
         <button type="button" ${isBusy ? 'disabled' : ''} onclick="openSiteModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-1.5 py-0.5 rounded font-bold ml-0.5 disabled:opacity-40">名前変更</button>
+
         <button type="button" ${isBusy ? 'disabled' : ''} onclick="openSiteActionModal('${escapeAttr(site)}')" class="text-[10px] bg-white hover:bg-red-100 text-red-600 border border-red-200 px-1.5 py-0.5 rounded font-bold disabled:opacity-40">完了/削除</button>
+
       </div>`;
+
     }
+
+
 
     function renderTable(weekDates) {
+
       const todayISO = formatDateISO(new Date());
+
       let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-56 sticky left-0 z-20">工事名・現場</th>`;
+
       weekDates.forEach(d => {
+
         const iso = formatDateISO(d);
+
         const dow = d.getDay();
+
         const isToday = iso === todayISO;
+
         let bg = 'bg-slate-800 text-white';
+
         if (dow === 6) bg = 'bg-blue-900 text-blue-100';
+
         if (dow === 0) bg = 'bg-red-900 text-red-100';
+
         if (isToday) bg = 'bg-amber-500 text-slate-950';
+
         thead += `<th class="${bg} p-2 border border-slate-600 text-center min-w-[105px]">
+
           <div class="text-xs">${d.getMonth() + 1}/${d.getDate()} (${DAY_NAMES[dow]})</div>
+
           ${isToday ? '<div class="text-[10px] font-extrabold">TODAY</div>' : ''}
+
         </th>`;
+
       });
+
       thead += `</tr>`;
+
       document.getElementById('scheduleThead').innerHTML = thead;
 
+
+
       const displaySites = getDisplaySitesForWeek(weekDates);
+
       const normalCount = getOrderedSites().filter(s => s !== '休み').length;
+
       let tbody = '';
 
+
+
       displaySites.forEach((entry, idx) => {
+
         const site = entry.name;
+
         const isArchived = entry.isArchived;
+
         const isHolidayRow = site === '休み';
+
         const rowBg = isArchived ? 'bg-slate-100/80 text-slate-500' : (isHolidayRow ? 'bg-rose-50/70' : 'bg-white');
+
         const siteActions = renderSiteMoveAndEditButtons(site, idx, normalCount, isArchived);
+
         const stickyBg = isArchived ? 'bg-slate-200 text-slate-600' : (isHolidayRow ? 'bg-rose-100 text-rose-900' : 'bg-slate-50 text-slate-800');
 
+
+
         tbody += `<tr class="${rowBg} ${isArchived ? '' : 'hover:bg-slate-50'}">
+
           <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 ${stickyBg}">
+
             <div class="flex items-center justify-between gap-1">
+
               <span class="break-words">${isArchived ? '<span class="text-[10px] bg-slate-500 text-white px-1 py-0.5 rounded mr-1">完了</span>' : ''}${escapeHtml(site)}</span>
+
               ${siteActions}
+
             </div>
+
           </td>`;
 
+
+
         weekDates.forEach(d => {
+
           const iso = formatDateISO(d);
+
           const item = findSchedule(iso, site);
+
           const hasWorker = selectedWorker === 'ALL' || item.workers.includes(selectedWorker);
+
           const dimClass = (!hasWorker && selectedWorker !== 'ALL') ? 'opacity-25' : '';
+
           const canEditCell = isEditMode && CAN_EDIT_AUTH && !isArchived;
+
           const editClass = canEditCell ? 'cursor-pointer hover:bg-amber-50 ring-inset hover:ring-2 hover:ring-amber-400' : '';
+
           const clickAttr = canEditCell ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
 
+
+
           let cellHtml = '';
+
           if (item.workers.length > 0) {
+
             cellHtml += `<div class="flex flex-wrap gap-1 mb-1">`;
+
             item.workers.forEach(w => {
+
               const highlight = (selectedWorker === w) ? 'bg-amber-400 text-slate-950 font-extrabold ring-1 ring-amber-600' : (isHolidayRow ? 'bg-rose-200 text-rose-900' : 'bg-slate-200 text-slate-800');
+
               cellHtml += `<span class="${highlight} px-1.5 py-0.5 rounded text-xs font-medium">${escapeHtml(w)}</span>`;
+
             });
+
             cellHtml += `</div>`;
+
           }
+
           if (item.machines.length > 0) {
+
             cellHtml += `<div class="flex flex-wrap gap-1 mb-0.5">`;
+
             item.machines.forEach(m => {
+
               cellHtml += `<span class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded">🚜 ${escapeHtml(m)}</span>`;
+
             });
+
             cellHtml += `</div>`;
+
           }
+
           if (item.note) {
+
             cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5">${escapeHtml(item.note)}</div>`;
+
           }
+
+
 
           tbody += `<td ${clickAttr} class="p-2 border border-slate-300 align-top ${dimClass} ${editClass}">${cellHtml}</td>`;
+
         });
+
         tbody += `</tr>`;
+
       });
+
+
 
       tbody += `<tr class="bg-slate-100"><td class="p-2 text-xs font-bold text-slate-500 border border-slate-300 sticky left-0 z-10 bg-slate-100">未配置</td>`;
+
       weekDates.forEach(d => {
+
         const iso = formatDateISO(d);
+
         const assigned = new Set();
+
         appData.schedules.filter(s => s.date === iso).forEach(s => s.workers.forEach(w => assigned.add(w)));
+
         const unassigned = appData.workers.filter(w => !assigned.has(w));
+
         tbody += `<td class="p-1.5 border border-slate-300 align-top text-[11px] text-slate-500">${escapeHtml(unassigned.join('・'))}</td>`;
+
       });
+
       tbody += `</tr>`;
 
+
+
       document.getElementById('scheduleTbody').innerHTML = tbody;
+
     }
+
+
 
     function renderCards(weekDates) {
+
       const container = document.getElementById('cardView');
+
       const todayISO = formatDateISO(new Date());
+
       const displaySites = getDisplaySitesForWeek(weekDates);
+
       const normalCount = getOrderedSites().filter(s => s !== '休み').length;
+
       let html = '';
 
+
+
       weekDates.forEach(d => {
+
         const iso = formatDateISO(d);
+
         const dow = d.getDay();
+
         const isToday = iso === todayISO;
+
         let headerColor = 'bg-slate-800 text-white';
+
         if (dow === 6) headerColor = 'bg-blue-800 text-white';
+
         if (dow === 0) headerColor = 'bg-red-800 text-white';
+
         if (isToday) headerColor = 'bg-amber-500 text-slate-950';
 
+
+
         html += `<div class="bg-white rounded-lg shadow border border-slate-300 overflow-hidden">
+
           <div class="${headerColor} px-3 py-2 font-bold text-sm flex justify-between items-center">
+
             <span>${d.getMonth() + 1}月${d.getDate()}日 (${DAY_NAMES[dow]}) ${isToday ? '【今日】' : ''}</span>
+
           </div>
+
           <div class="divide-y divide-slate-200">`;
 
+
+
         let visibleCount = 0;
+
         displaySites.forEach((entry, idx) => {
+
           const site = entry.name;
+
           const isArchived = entry.isArchived;
+
           const item = findSchedule(iso, site);
+
           const hasData = item.workers.length > 0 || item.machines.length > 0 || item.note;
+
           if (!isEditMode && !hasData) return;
+
           if (isArchived && !hasData) return;
+
           if (selectedWorker !== 'ALL' && !item.workers.includes(selectedWorker) && !isEditMode) return;
 
+
+
           visibleCount++;
+
           const canEditCard = isEditMode && CAN_EDIT_AUTH && !isArchived;
+
           const clickAttr = canEditCard ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
+
           const editStyle = canEditCard ? 'cursor-pointer hover:bg-amber-50' : (isArchived ? 'bg-slate-100/80' : '');
+
           const cardMoveBtns = (canEditCard && site !== '休み')
+
             ? `<div class="flex items-center gap-1" onclick="event.stopPropagation()">
+
                  <button type="button" ${idx > 0 && !isBusy ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx > 0 && !isBusy ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↑</button>
+
                  <button type="button" ${idx < normalCount - 1 && !isBusy ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'down')" class="text-[11px] px-2 py-0.5 rounded border font-bold ${idx < normalCount - 1 && !isBusy ? 'bg-white text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200'}">↓</button>
+
                </div>`
+
             : '';
 
+
+
           html += `<div ${clickAttr} class="p-3 ${editStyle}">
+
             <div class="flex justify-between items-center mb-1 gap-2">
+
               <span class="font-bold text-sm ${isArchived ? 'text-slate-600' : (site === '休み' ? 'text-rose-700' : 'text-slate-900')}">${isArchived ? '<span class="text-[10px] bg-slate-500 text-white px-1 py-0.5 rounded mr-1">完了</span>' : ''}${escapeHtml(site)}</span>
+
               <div class="flex items-center gap-2">
+
                 ${cardMoveBtns}
+
                 ${canEditCard ? '<span class="text-[11px] text-amber-600 font-bold">編集 ＞</span>' : (isArchived ? '<span class="text-[10px] text-slate-500 font-bold">閲覧専用</span>' : '')}
+
               </div>
+
             </div>
+
             <div class="flex flex-wrap gap-1.5 mb-1">
+
               ${item.workers.map(w => `<span class="px-2 py-0.5 rounded text-xs font-bold ${selectedWorker === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-800'}">${escapeHtml(w)}</span>`).join('')}
+
             </div>
+
             ${item.machines.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1">${item.machines.map(m => `<span class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded">🚜 ${escapeHtml(m)}</span>`).join('')}</div>` : ''}
+
             ${item.note ? `<div class="text-xs text-slate-600 mt-1">📝 ${escapeHtml(item.note)}</div>` : ''}
+
           </div>`;
+
         });
 
+
+
         if (visibleCount === 0) {
+
           html += `<div class="p-3 text-xs text-slate-400">該当する予定はありません</div>`;
+
         }
+
         html += `</div></div>`;
+
       });
+
+
 
       container.innerHTML = html;
+
     }
+
+
 
     function getOtherSiteAssignments(dateStr, currentSite) {
+
       const workerMap = {};
+
       const machineMap = {};
+
       appData.schedules.forEach(s => {
+
         if (s.date === dateStr && s.site !== currentSite) {
+
           (s.workers || []).forEach(w => {
+
             workerMap[w] = s.site;
+
           });
+
           normalizeMachines(s).forEach(m => {
+
             machineMap[m] = s.site;
+
           });
+
         }
+
       });
+
       return { workerMap, machineMap };
+
     }
+
+
 
     function openModal(dateStr, site) {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       const item = findSchedule(dateStr, site);
+
       editingTarget = {
+
         date: dateStr,
+
         site: site,
+
         workers: [...item.workers],
+
         machines: [...item.machines]
+
       };
+
+
 
       document.getElementById('modalDateText').textContent = dateStr;
+
       document.getElementById('modalSiteText').textContent = site;
+
       document.getElementById('modalNoteInput').value = item.note || '';
 
+
+
       renderModalWorkerChips();
+
       renderModalMachineChips();
+
       document.getElementById('editModal').classList.remove('hidden');
+
     }
+
+
 
     function renderModalWorkerChips() {
+
       const box = document.getElementById('modalWorkerChips');
+
       const { workerMap } = getOtherSiteAssignments(editingTarget.date, editingTarget.site);
 
+
+
       box.innerHTML = appData.workers.map(w => {
+
         const active = editingTarget.workers.includes(w);
+
         const busySite = workerMap[w];
 
+
+
         if (busySite && !active) {
+
           return `<button type="button" disabled title="${escapeHtml(busySite)}に配置済み" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">${escapeHtml(w)}<span class="text-[10px] ml-1 no-underline inline-block">(${escapeHtml(busySite)})</span></button>`;
+
         }
+
+
 
         return `<button type="button" onclick="toggleModalWorker('${escapeAttr(w)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-amber-500 text-slate-950 border-amber-600' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'}">${escapeHtml(w)}</button>`;
+
       }).join('');
+
     }
+
+
 
     function renderModalMachineChips() {
+
       const box = document.getElementById('modalMachineChips');
+
       const { machineMap } = getOtherSiteAssignments(editingTarget.date, editingTarget.site);
 
+
+
       if (!appData.machines || appData.machines.length === 0) {
+
         box.innerHTML = `<span class="text-xs text-slate-400">マスタに重機・車両が登録されていません</span>`;
+
         return;
+
       }
+
+
 
       box.innerHTML = appData.machines.map(m => {
+
         const active = editingTarget.machines.includes(m);
+
         const busySite = machineMap[m];
 
+
+
         if (busySite && !active) {
+
           return `<button type="button" disabled title="${escapeHtml(busySite)}で使用中" class="px-2.5 py-1.5 rounded-lg text-xs border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through">🚜 ${escapeHtml(m)}<span class="text-[10px] ml-1 no-underline inline-block">(${escapeHtml(busySite)})</span></button>`;
+
         }
 
+
+
         return `<button type="button" onclick="toggleModalMachine('${escapeAttr(m)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${active ? 'bg-sky-600 text-white border-sky-700' : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'}">🚜 ${escapeHtml(m)}</button>`;
+
       }).join('');
+
     }
+
+
 
     function toggleModalWorker(w) {
+
       const idx = editingTarget.workers.indexOf(w);
+
       if (idx >= 0) editingTarget.workers.splice(idx, 1);
+
       else editingTarget.workers.push(w);
+
       renderModalWorkerChips();
+
     }
+
+
 
     function toggleModalMachine(m) {
+
       const idx = editingTarget.machines.indexOf(m);
+
       if (idx >= 0) editingTarget.machines.splice(idx, 1);
+
       else editingTarget.machines.push(m);
+
       renderModalMachineChips();
+
     }
+
+
 
     function clearCell() {
+
       editingTarget.workers = [];
+
       editingTarget.machines = [];
+
       document.getElementById('modalNoteInput').value = '';
+
       saveModal();
+
     }
+
+
 
     function closeModal() {
+
       document.getElementById('editModal').classList.add('hidden');
+
     }
+
+
 
     async function copyCurrentModalToNextDay() {
+
       if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
+
       const nextDate = getNextDayISO(editingTarget.date);
+
       if (!nextDate) return;
 
+
+
       const copyWorkers = Array.from(new Set(editingTarget.workers || []));
+
       const copyMachines = Array.from(new Set(editingTarget.machines || []));
+
       const copyNote = document.getElementById('modalNoteInput').value.trim();
 
+
+
       if (!copyWorkers.length && !copyMachines.length && !copyNote) {
+
         alert('コピーする内容（作業員・重機/車両・メモ）がありません。');
+
         return;
+
       }
+
+
 
       const existingNext = findSchedule(nextDate, editingTarget.site);
+
       const nextHasData = existingNext.workers.length > 0 || existingNext.machines.length > 0 || existingNext.note;
+
       if (nextHasData) {
+
         const overwriteOk = confirm(
+
           `翌日（${nextDate}）の「${editingTarget.site}」にはすでに予定が入っています。上書きしてコピペしますか？`
+
         );
+
         if (!overwriteOk) return;
+
       }
+
+
 
       const { workerMap: nextWorkerMap, machineMap: nextMachineMap } = getOtherSiteAssignments(nextDate, editingTarget.site);
+
       const dupWorkers = copyWorkers.filter(w => nextWorkerMap[w]);
+
       if (dupWorkers.length > 0) {
+
         alert(`翌日（${nextDate}）に作業員「${dupWorkers.join('、')}」は「${nextWorkerMap[dupWorkers[0]]}」へ配置済みのためコピペできません。`);
+
         return;
+
       }
+
       const dupMachines = copyMachines.filter(m => nextMachineMap[m]);
+
       if (dupMachines.length > 0) {
+
         alert(`翌日（${nextDate}）に重機・車両「${dupMachines.join('、')}」は「${nextMachineMap[dupMachines[0]]}」で使用中のためコピペできません。`);
+
         return;
+
       }
+
+
 
       const payload = {
+
         date: nextDate,
+
         site: editingTarget.site,
+
         workers: copyWorkers,
+
         machines: copyMachines,
+
         note: copyNote
+
       };
 
+
+
       const beforeSnap = cloneAppDataSnapshot(appData);
+
       const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
+
       const existingIdx = appData.schedules.findIndex(s => s.date === nextDate && s.site === editingTarget.site);
+
       if (existingIdx >= 0) appData.schedules[existingIdx] = payload;
+
       else appData.schedules.push(payload);
 
+
+
       closeModal();
+
       renderAll();
 
+
+
       try {
+
         await commitAction(
+
           { action: 'saveSchedule', payload },
+
           {
+
             beforeSnapshot: beforeSnap,
+
             refreshOnError: true,
+
             revert: () => { appData.schedules = prevSchedules; renderAll(); }
+
           }
+
         );
+
       } catch (err) {
+
         alert('コピペの保存に失敗しました: ' + err.message);
+
       }
+
     }
+
+
+
+    async function copyCurrentModalToWeekdays() {
+
+      if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
+
+
+
+      const copyWorkers = Array.from(new Set(editingTarget.workers || []));
+
+      const copyMachines = Array.from(new Set(editingTarget.machines || []));
+
+      const copyNote = document.getElementById('modalNoteInput').value.trim();
+
+
+
+      if (!copyWorkers.length && !copyMachines.length && !copyNote) {
+
+        alert('コピーする内容（作業員・重機/車両・メモ）がありません。');
+
+        return;
+
+      }
+
+
+
+      // 現在表示中の週の 月〜金（インデックス0〜4）
+
+      const weekdayDates = getWeekDates().slice(0, 5).map(formatDateISO);
+
+      const startLabel = weekdayDates[0].slice(5).replace('-', '/');
+
+      const endLabel = weekdayDates[4].slice(5).replace('-', '/');
+
+
+
+      const ok = confirm(
+
+        `現在の内容を「${editingTarget.site}」の今週（${startLabel}月〜${endLabel}金）に一括コピペしますか？\n※既に別の現場に配置済みの重複がある日はスキップします。`
+
+      );
+
+      if (!ok) return;
+
+
+
+      const beforeSnap = cloneAppDataSnapshot(appData);
+
+      const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
+
+      const payloads = [];
+
+      let skippedCount = 0;
+
+
+
+      for (const dateStr of weekdayDates) {
+
+        const { workerMap, machineMap } = getOtherSiteAssignments(dateStr, editingTarget.site);
+
+        const hasDupWorker = copyWorkers.some(w => workerMap[w]);
+
+        const hasDupMachine = copyMachines.some(m => machineMap[m]);
+
+        if (hasDupWorker || hasDupMachine) {
+
+          skippedCount++;
+
+          continue;
+
+        }
+
+
+
+        const payload = {
+
+          date: dateStr,
+
+          site: editingTarget.site,
+
+          workers: copyWorkers,
+
+          machines: copyMachines,
+
+          note: copyNote
+
+        };
+
+        payloads.push(payload);
+
+
+
+        const existingIdx = appData.schedules.findIndex(s => s.date === dateStr && s.site === editingTarget.site);
+
+        if (existingIdx >= 0) appData.schedules[existingIdx] = payload;
+
+        else appData.schedules.push(payload);
+
+      }
+
+
+
+      if (payloads.length === 0) {
+
+        alert('月〜金のすべての日に作業員または重機・車両の重複があるため、コピペできませんでした。');
+
+        return;
+
+      }
+
+
+
+      closeModal();
+
+      renderAll();
+
+
+
+      try {
+
+        let lastRes = null;
+
+        for (const payload of payloads) {
+
+          lastRes = await commitAction(
+
+            { action: 'saveSchedule', payload },
+
+            { skipUndo: true, refreshOnError: true }
+
+          );
+
+        }
+
+        pushUndoSnapshot(beforeSnap);
+
+        if (lastRes) applyServerData(lastRes);
+
+        alert(`この週（月〜金）へのコピペが完了しました（反映：${payloads.length}日 / スキップ：${skippedCount}日）`);
+
+      } catch (err) {
+
+        appData.schedules = prevSchedules;
+
+        renderAll();
+
+        alert('一括コピペの保存に失敗しました: ' + err.message);
+
+      }
+
+    }
+
+
 
     async function saveModal() {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       const newWorkers = Array.from(new Set(editingTarget.workers || []));
+
       const newMachines = Array.from(new Set(editingTarget.machines || []));
+
       const noteStr = document.getElementById('modalNoteInput').value.trim();
 
+
+
       const { workerMap, machineMap } = getOtherSiteAssignments(editingTarget.date, editingTarget.site);
+
       const dupWorkers = newWorkers.filter(w => workerMap[w]);
+
       if (dupWorkers.length > 0) {
+
         alert(`作業員「${dupWorkers.join('、')}」は同日に「${workerMap[dupWorkers[0]]}」へ配置済みです。`);
+
         return;
+
       }
+
       const dupMachines = newMachines.filter(m => machineMap[m]);
+
       if (dupMachines.length > 0) {
+
         alert(`重機・車両「${dupMachines.join('、')}」は同日に「${machineMap[dupMachines[0]]}」で使用中です。`);
+
         return;
+
       }
+
+
 
       const payload = {
+
         date: editingTarget.date,
+
         site: editingTarget.site,
+
         workers: newWorkers,
+
         machines: newMachines,
+
         note: noteStr
+
       };
 
+
+
       const beforeSnap = cloneAppDataSnapshot(appData);
+
       const prevSchedules = JSON.parse(JSON.stringify(appData.schedules));
+
       const isEmpty = (!newWorkers.length && !newMachines.length && !noteStr);
+
       const existingIdx = appData.schedules.findIndex(s => s.date === payload.date && s.site === payload.site);
 
+
+
       if (isEmpty) {
+
         if (existingIdx >= 0) appData.schedules.splice(existingIdx, 1);
+
       } else if (existingIdx >= 0) {
+
         appData.schedules[existingIdx] = payload;
+
       } else {
+
         appData.schedules.push(payload);
+
       }
+
+
 
       closeModal();
+
       renderAll();
 
+
+
       try {
+
         await commitAction(
+
           { action: 'saveSchedule', payload },
+
           {
+
             beforeSnapshot: beforeSnap,
+
             refreshOnError: true,
+
             revert: () => { appData.schedules = prevSchedules; renderAll(); }
+
           }
+
         );
+
       } catch (err) {
+
         alert('保存に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function openSiteModal(oldName) {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       if (oldName === '休み') return;
+
       editingOldSiteName = oldName || '';
+
       document.getElementById('siteModalTitle').textContent = editingOldSiteName ? '現場名の変更' : '新しい現場を追加';
+
       document.getElementById('siteNameInput').value = editingOldSiteName;
+
       document.getElementById('siteAddHint').classList.toggle('hidden', Boolean(editingOldSiteName));
+
       document.getElementById('siteRenameHint').classList.toggle('hidden', !editingOldSiteName);
+
       document.getElementById('siteModal').classList.remove('hidden');
+
       document.getElementById('siteNameInput').focus();
+
     }
+
+
 
     function closeSiteModal() {
+
       document.getElementById('siteModal').classList.add('hidden');
+
     }
+
+
 
     async function saveSiteModal() {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       const newName = document.getElementById('siteNameInput').value.trim();
+
       if (!newName) {
+
         alert('現場名を入力してください。');
+
         return;
+
       }
+
       if (editingOldSiteName === '休み' && newName !== '休み') {
+
         alert('「休み」の名前は変更できません。');
+
         return;
+
       }
+
+
 
       const oldName = editingOldSiteName;
+
       closeSiteModal();
 
+
+
       try {
+
         await commitAction({ action: 'updateSite', oldName, newName }, { refreshOnError: true });
+
       } catch (err) {
+
         alert('現場の反映に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function openSiteActionModal(siteName) {
+
       if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
+
       actionTargetSiteName = siteName;
+
       document.getElementById('siteActionTargetName').textContent = `対象現場：${siteName}`;
+
       document.getElementById('siteActionModal').classList.remove('hidden');
+
     }
+
+
 
     function closeSiteActionModal() {
+
       document.getElementById('siteActionModal').classList.add('hidden');
+
       actionTargetSiteName = '';
+
     }
+
+
 
     async function confirmArchiveSite() {
+
       if (!CAN_EDIT_AUTH || !actionTargetSiteName || isBusy) return;
+
       const siteName = actionTargetSiteName;
+
       closeSiteActionModal();
+
       try {
+
         await commitAction({ action: 'archiveSite', siteName }, { refreshOnError: true });
+
       } catch (err) {
+
         alert('完了処理に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     async function confirmPermanentDeleteSite() {
+
       if (!CAN_EDIT_AUTH || !actionTargetSiteName || isBusy) return;
+
       const siteName = actionTargetSiteName;
+
       const ok = confirm(`現場「${siteName}」と、そのすべての予定データを完全に削除します。\nこの操作は取り消せません。本当に削除しますか？`);
+
       if (!ok) return;
+
       closeSiteActionModal();
+
       try {
+
         await commitAction({ action: 'deleteSite', siteName, deleteSchedules: true }, { refreshOnError: true });
+
       } catch (err) {
+
         alert('削除に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     async function restoreSite(siteName) {
+
       if (!CAN_EDIT_AUTH || !siteName || isBusy) return;
+
       const ok = confirm(`完了済みの現場「${siteName}」を通常の一覧に戻しますか？`);
+
       if (!ok) return;
+
       try {
+
         await commitAction({ action: 'restoreSite', siteName }, { refreshOnError: true });
+
       } catch (err) {
+
         alert('復元に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     async function moveSite(siteName, direction) {
+
       if (!CAN_EDIT_AUTH || !siteName || siteName === '休み' || isBusy) return;
+
       const beforeSnap = cloneAppDataSnapshot(appData);
+
       const prevSites = [...appData.sites];
+
       const ordered = getOrderedSites();
+
       const hasHoliday = ordered[ordered.length - 1] === '休み';
+
       const normal = hasHoliday ? ordered.slice(0, -1) : [...ordered];
+
       const idx = normal.indexOf(siteName);
+
       if (idx < 0) return;
+
       const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+
       if (targetIdx < 0 || targetIdx >= normal.length) return;
 
+
+
       [normal[idx], normal[targetIdx]] = [normal[targetIdx], normal[idx]];
+
       appData.sites = hasHoliday ? [...normal, '休み'] : normal;
+
       renderAll();
 
+
+
       try {
+
         await commitAction(
+
           { action: 'moveSite', siteName, direction },
+
           {
+
             beforeSnapshot: beforeSnap,
+
             refreshOnError: true,
+
             revert: () => { appData.sites = prevSites; renderAll(); }
+
           }
+
         );
+
       } catch (err) {
+
         alert('並び替えに失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function openMasterModal(category) {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       addingMasterCategory = category;
+
       const isWorker = category === 'worker';
+
       document.getElementById('masterModalTitle').textContent = isWorker ? '新しい作業員を追加' : '新しい重機・車両を追加';
+
       document.getElementById('masterInputLabel').textContent = isWorker ? '作業員名' : '重機・車両名';
+
       const input = document.getElementById('masterNameInput');
+
       input.value = '';
+
       input.placeholder = isWorker ? '例：山田' : '例：2t ダンプ(2号)';
+
       document.getElementById('masterAddHint').textContent = '※「反映する」を押すとスプレッドシートへ即時保存されます。';
+
       document.getElementById('masterModal').classList.remove('hidden');
+
       input.focus();
+
     }
+
+
 
     function closeMasterModal() {
+
       document.getElementById('masterModal').classList.add('hidden');
+
       addingMasterCategory = '';
+
     }
+
+
 
     async function saveMasterModal() {
+
       if (!CAN_EDIT_AUTH || !addingMasterCategory || isBusy) return;
+
       const name = document.getElementById('masterNameInput').value.trim();
+
       if (!name) {
+
         alert('名称を入力してください。');
+
         return;
+
       }
+
+
 
       const category = addingMasterCategory;
+
       closeMasterModal();
 
+
+
       try {
+
         await commitAction({ action: 'addMasterItem', category, name }, { refreshOnError: true });
+
       } catch (err) {
+
         alert('追加に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     function openManageMasterModal(category) {
+
       if (!CAN_EDIT_AUTH || isBusy) return;
+
       managingMasterCategory = category;
+
       const isWorker = category === 'worker';
+
       document.getElementById('manageMasterTitle').textContent = isWorker ? '作業員の名前変更・削除' : '重機・車両の名前変更・削除';
+
       renderManageMasterList();
+
       document.getElementById('manageMasterModal').classList.remove('hidden');
+
     }
+
+
 
     function closeManageMasterModal() {
+
       document.getElementById('manageMasterModal').classList.add('hidden');
+
       managingMasterCategory = '';
+
     }
+
+
 
     function renderManageMasterList() {
+
       const box = document.getElementById('manageMasterList');
+
       const list = managingMasterCategory === 'worker' ? (appData.workers || []) : (appData.machines || []);
+
       if (list.length === 0) {
+
         box.innerHTML = `<div class="text-xs text-slate-400">登録されている項目はありません。</div>`;
+
         return;
+
       }
+
+
 
       box.innerHTML = list.map(item => `
+
         <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+
           <span class="text-xs font-bold text-slate-800 break-all">${escapeHtml(item)}</span>
+
           <div class="flex items-center gap-1.5 shrink-0">
+
             <button type="button" onclick="promptRenameMasterItem('${escapeAttr(item)}')" class="text-[11px] bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 px-2 py-1 rounded font-bold">名前変更</button>
+
             <button type="button" onclick="confirmDeleteMasterItem('${escapeAttr(item)}')" class="text-[11px] bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-2 py-1 rounded font-bold">削除</button>
+
           </div>
+
         </div>
+
       `).join('');
+
     }
+
+
 
     async function promptRenameMasterItem(oldName) {
+
       if (!CAN_EDIT_AUTH || !managingMasterCategory || !oldName || isBusy) return;
+
       const label = managingMasterCategory === 'worker' ? '作業員' : '重機・車両';
+
       const newName = prompt(`${label}「${oldName}」の新しい名前を入力してください。`, oldName);
+
       if (newName === null) return;
+
       const cleanNew = newName.trim();
+
       if (!cleanNew) {
+
         alert('新しい名称を入力してください。');
+
         return;
+
       }
+
       if (cleanNew === oldName) return;
 
+
+
       try {
+
         await commitAction({ action: 'renameMasterItem', category: managingMasterCategory, oldName, newName: cleanNew }, { refreshOnError: true });
+
         renderModalWorkerChips();
+
         renderModalMachineChips();
+
         renderManageMasterList();
+
       } catch (err) {
+
         alert('名前変更に失敗しました: ' + err.message);
+
       }
+
     }
+
+
 
     async function confirmDeleteMasterItem(name) {
+
       if (!CAN_EDIT_AUTH || !managingMasterCategory || !name || isBusy) return;
+
       const label = managingMasterCategory === 'worker' ? '作業員' : '重機・車両';
+
       const ok = confirm(`${label}「${name}」をマスタから削除しますか？\n（※過去の予定データの実績は残ります）`);
+
       if (!ok) return;
 
+
+
       try {
+
         await commitAction({ action: 'deleteMasterItem', category: managingMasterCategory, name }, { refreshOnError: true });
+
         renderModalWorkerChips();
+
         renderModalMachineChips();
+
         renderManageMasterList();
+
       } catch (err) {
+
         alert('削除に失敗しました: ' + err.message);
+
       }
+
     }
+
   </script>
+
 </body>
+
 </html>
