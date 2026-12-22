@@ -226,7 +226,7 @@
 
 
 
-    <div id="cardView" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start"></div>
+    <div id="cardView" class="hidden space-y-2.5"></div>
 
   </main>
 
@@ -1974,7 +1974,7 @@
 
 
 
-      weekDates.forEach((d, dayIdx) => {
+      weekDates.forEach(d => {
 
         const iso = formatDateISO(d);
 
@@ -1992,11 +1992,7 @@
 
 
 
-        const spanClass = dayIdx === 6 ? 'sm:col-span-2' : '';
-
-
-
-        html += `<div class="${spanClass} bg-white rounded-lg shadow border border-slate-300 overflow-hidden">
+        html += `<div class="bg-white rounded-lg shadow border border-slate-300 overflow-hidden">
 
           <div class="${headerColor} px-2.5 py-1.5 font-bold text-xs sm:text-sm flex justify-between items-center">
 
@@ -2004,7 +2000,7 @@
 
           </div>
 
-          <div class="divide-y divide-slate-200">`;
+          <div class="grid grid-cols-1 sm:grid-cols-2 divide-y divide-slate-200 sm:divide-y-0 sm:gap-px sm:bg-slate-200">`;
 
 
 
@@ -2034,7 +2030,7 @@
 
           const clickAttr = canEditCard ? `onclick="openModal('${iso}', '${escapeAttr(site)}')"` : '';
 
-          const editStyle = canEditCard ? 'cursor-pointer hover:bg-amber-50' : (isArchived ? 'bg-slate-100/80' : '');
+          const editStyle = canEditCard ? 'bg-white cursor-pointer hover:bg-amber-50' : (isArchived ? 'bg-slate-100/80' : 'bg-white');
 
           const cardMoveBtns = (canEditCard && site !== '休み')
 
@@ -2084,7 +2080,7 @@
 
         if (visibleCount === 0) {
 
-          html += `<div class="px-2.5 py-1.5 text-xs text-slate-400">該当する予定はありません</div>`;
+          html += `<div class="sm:col-span-2 bg-white px-2.5 py-1.5 text-xs text-slate-400">該当する予定はありません</div>`;
 
         }
 
