@@ -46,7 +46,7 @@
 
   <header class="bg-slate-900 text-white sticky top-0 z-30 shadow">
 
-    <div class="max-w-7xl mx-auto px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="max-w-full mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
 
       <div class="flex items-center gap-2 flex-wrap">
 
@@ -82,9 +82,9 @@
 
 
 
-    <div class="bg-slate-800 border-t border-slate-700 px-3 py-2">
+    <div class="bg-slate-800 border-t border-slate-700 px-3 py-1.5">
 
-      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="max-w-full mx-auto flex flex-wrap items-center justify-between gap-2">
 
         <div class="flex items-center gap-1.5 flex-wrap">
 
@@ -142,7 +142,7 @@
 
   <section class="bg-white border-b border-slate-200 shadow-sm">
 
-    <div class="max-w-7xl mx-auto px-3 py-2">
+    <div class="max-w-full mx-auto px-3 py-1.5">
 
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" id="workerFilterBar">
 
@@ -156,9 +156,9 @@
 
 
 
-  <main class="max-w-7xl mx-auto px-2 sm:px-4 mt-3">
+  <main class="max-w-full mx-auto px-2 sm:px-3 mt-2">
 
-    <div id="announcementBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-950 px-3 py-2 rounded text-xs font-bold flex items-start justify-between gap-2">
+    <div id="announcementBanner" class="hidden mb-2 bg-amber-100 border-l-4 border-amber-500 text-amber-950 px-3 py-1.5 rounded text-xs font-bold flex items-start justify-between gap-2">
 
       <div class="flex items-start gap-1.5 min-w-0">
 
@@ -168,7 +168,7 @@
 
       </div>
 
-      <button id="btnEditAnnouncement" type="button" onclick="openAnnouncementModal()" class="hidden text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
+      <button id="btnEditAnnouncement" type="button" onclick="openAnnouncementModal()" class="hidden text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-0.5 rounded font-bold shrink-0">
 
         ✏️ お知らせを編集
 
@@ -178,11 +178,11 @@
 
 
 
-    <div id="editBanner" class="hidden mb-3 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-2 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
+    <div id="editBanner" class="hidden mb-2 bg-amber-100 border-l-4 border-amber-500 text-amber-900 px-3 py-1.5 rounded text-xs font-bold flex items-center justify-between gap-2 flex-wrap">
 
       <span id="editBannerText" class="break-words whitespace-pre-line">【管理者編集モード中】操作するとその場でスプレッドシートへ即時反映されます。</span>
 
-      <button type="button" onclick="openEditBannerModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-1 rounded font-bold shrink-0">
+      <button type="button" onclick="openEditBannerModal()" class="text-[11px] bg-white hover:bg-amber-50 text-amber-900 border border-amber-400 px-2.5 py-0.5 rounded font-bold shrink-0">
 
         ✏️ 編集モード案内を編集
 
@@ -194,7 +194,27 @@
 
     <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
 
-      <table class="w-full border-collapse text-xs sm:text-sm min-w-[780px]">
+      <table class="w-full table-fixed border-collapse text-xs sm:text-sm min-w-[900px]">
+
+        <colgroup>
+
+          <col style="width: 15%;">
+
+          <col style="width: 13.5%;">
+
+          <col style="width: 13.5%;">
+
+          <col style="width: 13.5%;">
+
+          <col style="width: 13.5%;">
+
+          <col style="width: 13.5%;">
+
+          <col style="width: 8.75%;">
+
+          <col style="width: 8.75%;">
+
+        </colgroup>
 
         <thead id="scheduleThead"></thead>
 
@@ -1752,7 +1772,7 @@
 
 
 
-      return `<div class="flex items-center gap-1 flex-wrap mt-1.5">
+      return `<div class="flex items-center gap-1 flex-wrap mt-1">
 
         <button type="button" ${canUp ? '' : 'disabled'} onclick="moveSite('${escapeAttr(site)}', 'up')" title="上へ移動" class="text-[10px] px-1.5 py-0.5 rounded border font-bold ${canUp ? 'bg-white hover:bg-amber-100 text-slate-700 border-slate-300' : 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'}">↑</button>
 
@@ -1772,7 +1792,7 @@
 
       const todayISO = formatDateISO(new Date());
 
-      let thead = `<tr><th class="bg-slate-800 text-white p-2.5 text-left border border-slate-600 w-52 sticky left-0 z-20">工事名・現場</th>`;
+      let thead = `<tr><th class="bg-slate-800 text-white p-2 text-left border border-slate-600 sticky left-0 z-20">工事名・現場</th>`;
 
       weekDates.forEach(d => {
 
@@ -1790,11 +1810,11 @@
 
         if (isToday) bg = 'bg-amber-500 text-slate-950';
 
-        thead += `<th class="${bg} p-2 border border-slate-600 text-center min-w-[105px]">
+        thead += `<th class="${bg} p-1.5 border border-slate-600 text-center">
 
-          <div class="text-xs">${d.getMonth() + 1}/${d.getDate()} (${DAY_NAMES[dow]})</div>
+          <div class="text-xs whitespace-nowrap">${d.getMonth() + 1}/${d.getDate()} (${DAY_NAMES[dow]})</div>
 
-          ${isToday ? '<div class="text-[10px] font-extrabold">TODAY</div>' : ''}
+          ${isToday ? '<div class="text-[10px] font-extrabold leading-none mt-0.5">TODAY</div>' : ''}
 
         </th>`;
 
@@ -1832,11 +1852,11 @@
 
         tbody += `<tr class="${rowBg} ${isArchived ? '' : 'hover:bg-slate-50'}">
 
-          <td class="p-2.5 font-bold border border-slate-300 sticky left-0 z-10 align-top ${stickyBg}">
+          <td class="p-2 font-bold border border-slate-300 sticky left-0 z-10 align-top ${stickyBg}">
 
             <div class="flex flex-col">
 
-              <span class="break-words leading-snug">${isArchived ? '<span class="text-[10px] bg-slate-500 text-white px-1 py-0.5 rounded mr-1">完了</span>' : ''}${escapeHtml(site)}</span>
+              <span class="break-words leading-snug text-xs sm:text-[13px]">${isArchived ? '<span class="text-[10px] bg-slate-500 text-white px-1 py-0.5 rounded mr-1">完了</span>' : ''}${escapeHtml(site)}</span>
 
               ${siteActions}
 
@@ -1874,7 +1894,7 @@
 
               const highlight = (selectedWorker === w) ? 'bg-amber-400 text-slate-950 font-extrabold ring-1 ring-amber-600' : (isHolidayRow ? 'bg-rose-200 text-rose-900' : 'bg-slate-200 text-slate-800');
 
-              cellHtml += `<span class="${highlight} px-1.5 py-0.5 rounded text-xs font-medium">${escapeHtml(w)}</span>`;
+              cellHtml += `<span class="${highlight} px-1.5 py-0.5 rounded text-[11px] font-medium leading-tight">${escapeHtml(w)}</span>`;
 
             });
 
@@ -1888,7 +1908,7 @@
 
             item.machines.forEach(m => {
 
-              cellHtml += `<span class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[11px] font-bold px-1.5 py-0.5 rounded">🚜 ${escapeHtml(m)}</span>`;
+              cellHtml += `<span class="inline-block bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold px-1 py-0.5 rounded leading-tight">🚜 ${escapeHtml(m)}</span>`;
 
             });
 
@@ -1898,13 +1918,13 @@
 
           if (item.note) {
 
-            cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5">${escapeHtml(item.note)}</div>`;
+            cellHtml += `<div class="text-[11px] text-slate-600 leading-tight mt-0.5 break-words">${escapeHtml(item.note)}</div>`;
 
           }
 
 
 
-          tbody += `<td ${clickAttr} class="p-2 border border-slate-300 align-top ${dimClass} ${editClass}">${cellHtml}</td>`;
+          tbody += `<td ${clickAttr} class="p-1.5 border border-slate-300 align-top ${dimClass} ${editClass}">${cellHtml}</td>`;
 
         });
 
@@ -1914,7 +1934,7 @@
 
 
 
-      tbody += `<tr class="bg-slate-100"><td class="p-2 text-xs font-bold text-slate-500 border border-slate-300 sticky left-0 z-10 bg-slate-100">未配置</td>`;
+      tbody += `<tr class="bg-slate-100"><td class="p-1.5 text-xs font-bold text-slate-500 border border-slate-300 sticky left-0 z-10 bg-slate-100">未配置</td>`;
 
       weekDates.forEach(d => {
 
@@ -1926,7 +1946,7 @@
 
         const unassigned = appData.workers.filter(w => !assigned.has(w));
 
-        tbody += `<td class="p-1.5 border border-slate-300 align-top text-[11px] text-slate-500">${escapeHtml(unassigned.join('・'))}</td>`;
+        tbody += `<td class="p-1.5 border border-slate-300 align-top text-[11px] text-slate-500 break-words">${escapeHtml(unassigned.join('・'))}</td>`;
 
       });
 
@@ -2050,7 +2070,7 @@
 
             ${item.machines.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1">${item.machines.map(m => `<span class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 inline-block px-2 py-0.5 rounded">🚜 ${escapeHtml(m)}</span>`).join('')}</div>` : ''}
 
-            ${item.note ? `<div class="text-xs text-slate-600 mt-1">📝 ${escapeHtml(item.note)}</div>` : ''}
+            ${item.note ? `<div class="text-xs text-slate-600 mt-1 break-words">📝 ${escapeHtml(item.note)}</div>` : ''}
 
           </div>`;
 
