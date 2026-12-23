@@ -6,7 +6,7 @@
 
   <meta charset="UTF-8">
 
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <title>クラウド工事予定表</title>
 
@@ -20,11 +20,17 @@
 
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    #zoomTarget {
+
+      transform-origin: top left;
+
+    }
+
   </style>
 
 </head>
 
-<body class="bg-slate-100 text-slate-800 pb-20">
+<body class="bg-slate-100 text-slate-800 pb-24">
 
 
 
@@ -39,6 +45,20 @@
       <div class="text-sm font-bold text-slate-800">スプレッドシートへ反映中...</div>
 
     </div>
+
+  </div>
+
+
+
+  <!-- スマホ専用ズームコントロール（画面右下フローティング） -->
+
+  <div id="mobileZoomBar" class="sm:hidden fixed bottom-4 right-3 z-40 flex items-center bg-slate-900/90 text-white rounded-full shadow-lg border border-slate-700 px-1.5 py-1 gap-1 backdrop-blur-sm">
+
+    <button type="button" onclick="adjustMobileZoom(-10)" class="w-8 h-8 rounded-full bg-slate-700 active:bg-slate-600 text-base font-bold flex items-center justify-center leading-none" aria-label="縮小">−</button>
+
+    <button type="button" id="mobileZoomLabel" onclick="resetMobileZoom()" class="px-2 text-xs font-bold min-w-[46px] text-center" title="タップで100%に戻す">100%</button>
+
+    <button type="button" onclick="adjustMobileZoom(10)" class="w-8 h-8 rounded-full bg-amber-500 active:bg-amber-400 text-slate-950 text-base font-bold flex items-center justify-center leading-none" aria-label="拡大">＋</button>
 
   </div>
 
@@ -192,41 +212,47 @@
 
 
 
-    <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
+    <!-- ズーム対象ラッパー（週間表＋日別カード全体） -->
 
-      <table class="w-full table-fixed border-collapse text-xs sm:text-sm min-w-[900px]">
+    <div id="zoomTarget">
 
-        <colgroup>
+      <div id="tableView" class="bg-white rounded-lg shadow overflow-x-auto border border-slate-300">
 
-          <col style="width: 7.5%;">
+        <table class="w-full table-fixed border-collapse text-xs sm:text-sm min-w-[900px]">
 
-          <col style="width: 15%;">
+          <colgroup>
 
-          <col style="width: 15%;">
+            <col style="width: 7.5%;">
 
-          <col style="width: 15%;">
+            <col style="width: 15%;">
 
-          <col style="width: 15%;">
+            <col style="width: 15%;">
 
-          <col style="width: 15%;">
+            <col style="width: 15%;">
 
-          <col style="width: 8.75%;">
+            <col style="width: 15%;">
 
-          <col style="width: 8.75%;">
+            <col style="width: 15%;">
 
-        </colgroup>
+            <col style="width: 8.75%;">
 
-        <thead id="scheduleThead"></thead>
+            <col style="width: 8.75%;">
 
-        <tbody id="scheduleTbody"></tbody>
+          </colgroup>
 
-      </table>
+          <thead id="scheduleThead"></thead>
+
+          <tbody id="scheduleTbody"></tbody>
+
+        </table>
+
+      </div>
+
+
+
+      <div id="cardView" class="hidden space-y-2.5"></div>
 
     </div>
-
-
-
-    <div id="cardView" class="hidden space-y-2.5"></div>
 
   </main>
 
@@ -608,6 +634,8 @@
 
     const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
 
+    const MOBILE_ZOOM_STORAGE_KEY = 'takamizu_mobile_zoom_pct';
+
     const MAX_UNDO_HISTORY = 5;
 
 
@@ -627,6 +655,8 @@
     let isBusy = false;
 
     let requestSeq = 0;
+
+    let mobileZoomPct = 100;
 
 
 
@@ -658,6 +688,8 @@
 
     window.onload = () => {
 
+      initMobileZoom();
+
       renderEditBannerText();
 
       setView(currentView);
@@ -665,6 +697,106 @@
       loadData();
 
     };
+
+
+
+    window.addEventListener('resize', () => {
+
+      applyMobileZoom();
+
+    });
+
+
+
+    /* ===== スマホ専用ズーム制御（週間表・日別カード共通） ===== */
+
+
+
+    function initMobileZoom() {
+
+      try {
+
+        const saved = parseInt(localStorage.getItem(MOBILE_ZOOM_STORAGE_KEY), 10);
+
+        if (!isNaN(saved) && saved >= 50 && saved <= 150) {
+
+          mobileZoomPct = saved;
+
+        }
+
+      } catch (_) {}
+
+      applyMobileZoom();
+
+    }
+
+
+
+    function adjustMobileZoom(delta) {
+
+      mobileZoomPct = Math.max(50, Math.min(150, mobileZoomPct + delta));
+
+      try {
+
+        localStorage.setItem(MOBILE_ZOOM_STORAGE_KEY, String(mobileZoomPct));
+
+      } catch (_) {}
+
+      applyMobileZoom();
+
+    }
+
+
+
+    function resetMobileZoom() {
+
+      mobileZoomPct = 100;
+
+      try {
+
+        localStorage.setItem(MOBILE_ZOOM_STORAGE_KEY, '100');
+
+      } catch (_) {}
+
+      applyMobileZoom();
+
+    }
+
+
+
+    function applyMobileZoom() {
+
+      const target = document.getElementById('zoomTarget');
+
+      const label = document.getElementById('mobileZoomLabel');
+
+      if (label) label.textContent = `${mobileZoomPct}%`;
+
+      if (!target) return;
+
+
+
+      // PC表示（640px以上）では常に等倍で表示
+
+      if (window.innerWidth >= 640 || mobileZoomPct === 100) {
+
+        target.style.zoom = '';
+
+        target.style.transform = '';
+
+        target.style.width = '';
+
+        return;
+
+      }
+
+
+
+      // ズームアウト時も横幅いっぱいに収まるよう zoom プロパティを使用
+
+      target.style.zoom = `${mobileZoomPct}%`;
+
+    }
 
 
 
