@@ -50,20 +50,6 @@
 
 
 
-  <!-- スマホ専用ズームコントロール（画面右下フローティング） -->
-
-  <div id="mobileZoomBar" class="sm:hidden fixed bottom-4 right-3 z-40 flex items-center bg-slate-900/90 text-white rounded-full shadow-lg border border-slate-700 px-1.5 py-1 gap-1 backdrop-blur-sm">
-
-    <button type="button" onclick="adjustMobileZoom(-10)" class="w-8 h-8 rounded-full bg-slate-700 active:bg-slate-600 text-base font-bold flex items-center justify-center leading-none" aria-label="縮小">−</button>
-
-    <button type="button" id="mobileZoomLabel" onclick="resetMobileZoom()" class="px-2 text-xs font-bold min-w-[46px] text-center" title="タップで100%に戻す">100%</button>
-
-    <button type="button" onclick="adjustMobileZoom(10)" class="w-8 h-8 rounded-full bg-amber-500 active:bg-amber-400 text-slate-950 text-base font-bold flex items-center justify-center leading-none" aria-label="拡大">＋</button>
-
-  </div>
-
-
-
   <header class="bg-slate-900 text-white sticky top-0 z-30 shadow">
 
     <div class="max-w-full mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -127,6 +113,20 @@
             🗑️ この週を削除
 
           </button>
+
+        </div>
+
+
+
+        <!-- PC・スマホ共通ズームコントロール（操作バー中央） -->
+
+        <div id="zoomControlBar" class="flex items-center bg-slate-900 border border-slate-600 rounded-full px-1 py-0.5 gap-0.5">
+
+          <button type="button" onclick="adjustAppZoom(-10)" class="w-6 h-6 rounded-full bg-slate-700 hover:bg-slate-600 active:bg-slate-500 text-sm font-bold flex items-center justify-center leading-none" aria-label="縮小">−</button>
+
+          <button type="button" id="appZoomLabel" onclick="resetAppZoom()" class="px-1.5 text-[11px] font-bold min-w-[42px] text-center text-amber-200 hover:text-amber-100" title="クリックで100%に戻す">100%</button>
+
+          <button type="button" onclick="adjustAppZoom(10)" class="w-6 h-6 rounded-full bg-amber-500 hover:bg-amber-400 active:bg-amber-300 text-slate-950 text-sm font-bold flex items-center justify-center leading-none" aria-label="拡大">＋</button>
 
         </div>
 
@@ -634,7 +634,7 @@
 
     const EDIT_BANNER_STORAGE_KEY = 'takamizu_edit_banner_text';
 
-    const MOBILE_ZOOM_STORAGE_KEY = 'takamizu_mobile_zoom_pct';
+    const APP_ZOOM_STORAGE_KEY = 'takamizu_app_zoom_pct';
 
     const MAX_UNDO_HISTORY = 5;
 
@@ -656,7 +656,7 @@
 
     let requestSeq = 0;
 
-    let mobileZoomPct = 100;
+    let appZoomPct = 100;
 
 
 
@@ -688,7 +688,7 @@
 
     window.onload = () => {
 
-      initMobileZoom();
+      initAppZoom();
 
       renderEditBannerText();
 
@@ -700,85 +700,75 @@
 
 
 
-    window.addEventListener('resize', () => {
-
-      applyMobileZoom();
-
-    });
+    /* ===== PC・スマホ共通ズーム制御（週間表・日別カード共通） ===== */
 
 
 
-    /* ===== スマホ専用ズーム制御（週間表・日別カード共通） ===== */
-
-
-
-    function initMobileZoom() {
+    function initAppZoom() {
 
       try {
 
-        const saved = parseInt(localStorage.getItem(MOBILE_ZOOM_STORAGE_KEY), 10);
+        const saved = parseInt(localStorage.getItem(APP_ZOOM_STORAGE_KEY), 10);
 
         if (!isNaN(saved) && saved >= 50 && saved <= 150) {
 
-          mobileZoomPct = saved;
+          appZoomPct = saved;
 
         }
 
       } catch (_) {}
 
-      applyMobileZoom();
+      applyAppZoom();
 
     }
 
 
 
-    function adjustMobileZoom(delta) {
+    function adjustAppZoom(delta) {
 
-      mobileZoomPct = Math.max(50, Math.min(150, mobileZoomPct + delta));
+      appZoomPct = Math.max(50, Math.min(150, appZoomPct + delta));
 
       try {
 
-        localStorage.setItem(MOBILE_ZOOM_STORAGE_KEY, String(mobileZoomPct));
+        localStorage.setItem(APP_ZOOM_STORAGE_KEY, String(appZoomPct));
 
       } catch (_) {}
 
-      applyMobileZoom();
+      applyAppZoom();
 
     }
 
 
 
-    function resetMobileZoom() {
+    function resetAppZoom() {
 
-      mobileZoomPct = 100;
+      appZoomPct = 100;
 
       try {
 
-        localStorage.setItem(MOBILE_ZOOM_STORAGE_KEY, '100');
+        localStorage.setItem(APP_ZOOM_STORAGE_KEY, '100');
 
       } catch (_) {}
 
-      applyMobileZoom();
+      applyAppZoom();
 
     }
 
 
 
-    function applyMobileZoom() {
+    function applyAppZoom() {
 
       const target = document.getElementById('zoomTarget');
 
-      const label = document.getElementById('mobileZoomLabel');
+      const label = document.getElementById('appZoomLabel');
 
-      if (label) label.textContent = `${mobileZoomPct}%`;
+      if (label) label.textContent = `${appZoomPct}%`;
 
       if (!target) return;
 
 
 
-      // PC表示（640px以上）では常に等倍で表示
-
-      if (window.innerWidth >= 640 || mobileZoomPct === 100) {
+      if (appZoomPct === 100) {
 
         target.style.zoom = '';
 
@@ -792,9 +782,7 @@
 
 
 
-      // ズームアウト時も横幅いっぱいに収まるよう zoom プロパティを使用
-
-      target.style.zoom = `${mobileZoomPct}%`;
+      target.style.zoom = `${appZoomPct}%`;
 
     }
 
