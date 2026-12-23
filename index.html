@@ -386,7 +386,7 @@
 
   <div id="editModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3">
 
-    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
 
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
 
@@ -459,6 +459,8 @@
           <button type="button" onclick="copyCurrentModalToNextDay()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold px-2.5 py-2 rounded">▶ 次の日にコピペ</button>
 
           <button type="button" onclick="copyCurrentModalToWeekdays()" class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2.5 py-2 rounded">📅 この週にコピペ</button>
+
+          <button type="button" onclick="copyCurrentModalToNextWeekdays()" class="text-xs bg-teal-600 hover:bg-teal-500 text-white font-bold px-2.5 py-2 rounded">⏩ 次の週にコピペ</button>
 
         </div>
 
@@ -937,6 +939,26 @@
         const d = new Date(currentMonday);
 
         d.setDate(currentMonday.getDate() + i);
+
+        dates.push(d);
+
+      }
+
+      return dates;
+
+    }
+
+
+
+    function getNextWeekWeekdayDates() {
+
+      const dates = [];
+
+      for (let i = 0; i < 5; i++) {
+
+        const d = new Date(currentMonday);
+
+        d.setDate(currentMonday.getDate() + 7 + i);
 
         dates.push(d);
 
@@ -2426,7 +2448,27 @@
 
       if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
 
+      const weekdayDates = getWeekDates().slice(0, 5).map(formatDateISO);
 
+      await copyCurrentModalToDateList(weekdayDates, '今週');
+
+    }
+
+
+
+    async function copyCurrentModalToNextWeekdays() {
+
+      if (!CAN_EDIT_AUTH || !editingTarget.date || !editingTarget.site || isBusy) return;
+
+      const nextWeekdayDates = getNextWeekWeekdayDates().map(formatDateISO);
+
+      await copyCurrentModalToDateList(nextWeekdayDates, '次の週');
+
+    }
+
+
+
+    async function copyCurrentModalToDateList(targetDates, labelText) {
 
       const copyWorkers = Array.from(new Set(editingTarget.workers || []));
 
@@ -2446,19 +2488,15 @@
 
 
 
-      // 現在表示中の週の 月〜金（インデックス0〜4）
+      const startLabel = targetDates[0].slice(5).replace('-', '/');
 
-      const weekdayDates = getWeekDates().slice(0, 5).map(formatDateISO);
-
-      const startLabel = weekdayDates[0].slice(5).replace('-', '/');
-
-      const endLabel = weekdayDates[4].slice(5).replace('-', '/');
+      const endLabel = targetDates[targetDates.length - 1].slice(5).replace('-', '/');
 
 
 
       const ok = confirm(
 
-        `現在の内容を「${editingTarget.site}」の今週（${startLabel}月〜${endLabel}金）に一括コピペしますか？\n※既に別の現場に配置済みの重複がある日はスキップします。`
+        `現在の内容を「${editingTarget.site}」の${labelText}（${startLabel}月〜${endLabel}金）に一括コピペしますか？\n※既に別の現場に配置済みの重複がある日はスキップします。`
 
       );
 
@@ -2476,7 +2514,7 @@
 
 
 
-      for (const dateStr of weekdayDates) {
+      for (const dateStr of targetDates) {
 
         const { workerMap, machineMap } = getOtherSiteAssignments(dateStr, editingTarget.site);
 
@@ -2524,7 +2562,7 @@
 
       if (payloads.length === 0) {
 
-        alert('月〜金のすべての日に作業員または重機・車両の重複があるため、コピペできませんでした。');
+        alert(`${labelText}（月〜金）のすべての日に作業員または重機・車両の重複があるため、コピペできませんでした。`);
 
         return;
 
@@ -2558,7 +2596,7 @@
 
         if (lastRes) applyServerData(lastRes);
 
-        alert(`この週（月〜金）へのコピペが完了しました（反映：${payloads.length}日 / スキップ：${skippedCount}日）`);
+        alert(`${labelText}（月〜金）へのコピペが完了しました（反映：${payloads.length}日 / スキップ：${skippedCount}日）`);
 
       } catch (err) {
 
